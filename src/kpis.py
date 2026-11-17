@@ -81,9 +81,95 @@ def repartition_statut(df: pd.DataFrame) -> pd.DataFrame:
               .round(2).sort_values("nb_factures", ascending=False).reset_index())
 
 
+# ---------------------------------------------------------------------------
+# Brique 2 : filtres, encours, balance âgée, clients à relancer
+# (ces fonctions demandent les colonnes ajoutées par add_columns)
+# ---------------------------------------------------------------------------
+
+TRANCHES_RETARD = ["Non échue", "1-30 j", "31-60 j", "61-90 j", "> 90 j"]
+
+
+def filtrer(df: pd.DataFrame, debut=None, fin=None, clients=None, statuts=None) -> pd.DataFrame:
+    """Garde les factures émises entre debut et fin (inclus), pour les clients
+    et statuts choisis. Un filtre vide (None ou liste vide) = pas de filtre."""
+    garde = pd.Series(True, index=df.index)
+    if debut is not None:
+        garde &= df["date_facture"] >= pd.Timestamp(debut)
+    if fin is not None:
+        garde &= df["date_facture"] <= pd.Timestamp(fin)
+    if clients:
+        garde &= df["client"].isin(clients)
+    if statuts:
+        garde &= df["statut"].isin(statuts)
+    return df[garde]
+
+
+def encours(df: pd.DataFrame) -> float:
+    """Encours clients : total TTC des factures pas encore payées (en attente + en retard)."""
+    return round(float(df.loc[df["statut"] != "payée", "montant_ttc"].sum()), 2)
+
+
+def taux_paiement_a_l_heure(df: pd.DataFrame) -> float | None:
+    """Part des factures payées (avec date) réglées au plus tard à l'échéance. Entre 0 et 1."""
+    payees = df.dropna(subset=["date_paiement"])
+    if payees.empty:
+        return None
+    return round(float((payees["jours_retard"] == 0).mean()), 4)
+
+
+def tranche_retard(jours) -> str:
+    """Range un nombre de jours de retard dans sa tranche (balance âgée)."""
+    if pd.isna(jours) or jours <= 0:
+        return "Non échue"
+    if jours <= 30:
+        return "1-30 j"
+    if jours <= 60:
+        return "31-60 j"
+    if jours <= 90:
+        return "61-90 j"
+    return "> 90 j"
+
+
+def balance_agee(df: pd.DataFrame) -> pd.DataFrame:
+    """Factures NON payées réparties par ancienneté du retard.
+
+    C'est le tableau que regarde un DAF : plus la tranche est ancienne,
+    plus le risque de ne jamais être payé est fort.
+    Toutes les tranches sont présentes, même vides (graphique stable).
+    """
+    dues = df[df["statut"] != "payée"]
+    tranches = pd.Categorical(dues["jours_retard"].map(tranche_retard),
+                              categories=TRANCHES_RETARD, ordered=True)
+    resultat = (dues.groupby(tranches, observed=False)
+                    .agg(nb_factures=("numero_facture", "count"),
+                         montant_ttc=("montant_ttc", "sum"))
+                    .rename_axis("tranche").reset_index())
+    resultat["tranche"] = resultat["tranche"].astype(str)
+    resultat["montant_ttc"] = resultat["montant_ttc"].round(2)
+    return resultat
+
+
+def clients_a_relancer(df: pd.DataFrame, n: int = 10) -> pd.DataFrame:
+    """Les n clients qui doivent le plus d'argent en retard (TTC)."""
+    retard = df[df["statut"] == "en retard"]
+    return (retard.groupby("client")
+                  .agg(montant_du_ttc=("montant_ttc", "sum"),
+                       nb_factures=("numero_facture", "count"),
+                       retard_max_jours=("jours_retard", "max"),
+                       retard_moyen_jours=("jours_retard", "mean"))
+                  .sort_values("montant_du_ttc", ascending=False).head(n)
+                  .round({"montant_du_ttc": 2, "retard_moyen_jours": 0})
+                  .astype({"retard_max_jours": int, "retard_moyen_jours": int})
+                  .reset_index())
+
+
 def compute_kpis(df: pd.DataFrame) -> dict:
-    """Tous les indicateurs d'un coup (pratique pour l'interface et, plus tard, l'API)."""
-    return {
+    """Tous les indicateurs d'un coup (pratique pour l'interface et, plus tard, l'API).
+
+    Si le DataFrame contient les colonnes de add_columns, on ajoute aussi
+    les indicateurs de la brique 2 (encours, balance âgée...).
+    """
+    kpis = {
         "ca_total": ca_total(df),
         "nb_factures": int(len(df)),
         "nb_clients": int(df["client"].nunique()),
@@ -93,3 +179,11 @@ def compute_kpis(df: pd.DataFrame) -> dict:
         "top_clients": top_clients(df),
         "repartition_statut": repartition_statut(df),
     }
+    if "jours_retard" in df.columns:
+        kpis |= {
+            "encours_ttc": encours(df),
+            "taux_a_l_heure": taux_paiement_a_l_heure(df),
+            "balance_agee": balance_agee(df),
+            "clients_a_relancer": clients_a_relancer(df),
+        }
+    return kpis
