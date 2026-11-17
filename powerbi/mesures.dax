@@ -1,0 +1,83 @@
+// =====================================================================
+// Mesures DAX de PME Copilot
+// Dans Power BI : sélectionner la table factures_propres > Nouvelle mesure,
+// puis coller UNE mesure à la fois (de "Nom =" jusqu'à la ligne vide).
+//
+// Chaque mesure reproduit une fonction Python de src/kpis.py :
+// les valeurs doivent être identiques (voir scripts/controle_powerbi.py).
+// =====================================================================
+
+
+// ---------- Volumes ----------
+
+// Python : ca_total()
+CA HT =
+SUM ( factures_propres[montant_ht] )
+
+CA TTC =
+SUM ( factures_propres[montant_ttc] )
+
+Nb factures =
+COUNTROWS ( factures_propres )
+
+// Python : nunique() sur la colonne client
+Nb clients =
+DISTINCTCOUNT ( factures_propres[client] )
+
+
+// ---------- Encaissement ----------
+
+// Python : encours() -> tout ce qui n'est pas payé (en attente + en retard)
+Encours TTC =
+CALCULATE ( [CA TTC], factures_propres[statut] <> "payée" )
+
+// Python : factures_en_retard()["montant_ttc"]
+Montant en retard TTC =
+CALCULATE ( [CA TTC], factures_propres[est_en_retard] = 1 )
+
+// Python : factures_en_retard()["nombre"]
+Nb factures en retard =
+CALCULATE ( [Nb factures], factures_propres[est_en_retard] = 1 )
+
+// Part de l'encours qui est déjà en retard
+Part encours en retard =
+DIVIDE ( [Montant en retard TTC], [Encours TTC] )
+
+// Balance âgée : la tranche la plus risquée
+Retard plus de 90 j TTC =
+CALCULATE ( [CA TTC], factures_propres[tranche_retard] = "> 90 j" )
+
+
+// ---------- Comportement de paiement ----------
+
+// Python : delai_moyen_paiement() -> factures payées avec une date connue
+Délai moyen paiement (j) =
+AVERAGEX (
+    FILTER ( factures_propres, NOT ISBLANK ( factures_propres[date_paiement] ) ),
+    DATEDIFF ( factures_propres[date_facture], factures_propres[date_paiement], DAY )
+)
+
+// Python : taux_paiement_a_l_heure()
+Taux payées à l'heure =
+VAR Payees =
+    CALCULATE ( [Nb factures], NOT ISBLANK ( factures_propres[date_paiement] ) )
+VAR AlHeure =
+    CALCULATE (
+        [Nb factures],
+        NOT ISBLANK ( factures_propres[date_paiement] ),
+        factures_propres[jours_retard] = 0
+    )
+RETURN
+    DIVIDE ( AlHeure, Payees )
+
+
+// ---------- Évolution dans le temps (nécessite la table Calendrier) ----------
+
+CA HT mois précédent =
+CALCULATE ( [CA HT], DATEADD ( Calendrier[Date], -1, MONTH ) )
+
+Évolution CA vs mois précédent =
+DIVIDE ( [CA HT] - [CA HT mois précédent], [CA HT mois précédent] )
+
+CA HT cumul annuel =
+TOTALYTD ( [CA HT], Calendrier[Date] )

@@ -1,0 +1,18 @@
+// =====================================================================
+// Table calendrier : Modélisation > Nouvelle table, puis coller ce code.
+// Une ligne par jour, de janvier de la 1re année à décembre de la dernière.
+// Ensuite : clic droit sur la table > Marquer comme table de dates > colonne Date.
+// =====================================================================
+
+Calendrier =
+VAR DateMin = DATE ( YEAR ( MIN ( factures_propres[date_facture] ) ), 1, 1 )
+VAR DateMax = DATE ( YEAR ( MAX ( factures_propres[date_echeance] ) ), 12, 31 )
+RETURN
+    ADDCOLUMNS (
+        CALENDAR ( DateMin, DateMax ),
+        "Année", YEAR ( [Date] ),
+        "Mois n°", MONTH ( [Date] ),
+        "Mois", FORMAT ( [Date], "mmm yyyy" ),
+        "Année-Mois", YEAR ( [Date] ) * 100 + MONTH ( [Date] ),   // 202505 : sert à trier "Mois"
+        "Trimestre", "T" & QUARTER ( [Date] ) & " " & YEAR ( [Date] )
+    )

@@ -42,6 +42,8 @@ def test_colonnes_power_bi():
     assert df["jours_retard"].tolist() == [0, 10, 45]
     assert df["est_en_retard"].tolist() == [0, 0, 1]
     assert df.loc["F1", "annee"] == 2025 and df.loc["F1", "mois"] == 11
+    assert df["tranche_retard"].tolist() == ["Payée", "Payée", "31-60 j"]
+    assert df["ordre_tranche"].tolist() == [0, 0, 3]
 
 
 def test_export_csv_format_francais():
@@ -106,3 +108,17 @@ def test_synthese_clients():
     assert synthese.loc["B", "taux_a_l_heure"] == 0.0                  # F2 payée en retard
     assert synthese.loc["A", "delai_moyen_jours"] == 20.0
     assert synthese_clients(petit_jeu().iloc[0:0]).empty
+
+
+def test_csv_relu_comme_power_bi_donne_les_memes_chiffres(tmp_path):
+    """Réconciliation : le CSV exporté, relu comme le fait Power BI, redonne les mêmes KPI."""
+    from scripts.controle_powerbi import lire_comme_power_bi, valeurs_attendues
+
+    df = petit_jeu()
+    chemin = tmp_path / "factures_propres.csv"
+    chemin.write_bytes(to_powerbi_csv(df))
+    relu = valeurs_attendues(lire_comme_power_bi(chemin))
+    assert relu["CA HT"] == compute_kpis(df)["ca_total"]
+    assert relu["Encours TTC"] == encours(df)
+    assert relu["Taux payées à l'heure"] == taux_paiement_a_l_heure(df)
+    assert relu["Retard plus de 90 j TTC"] == 0

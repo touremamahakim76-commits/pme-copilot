@@ -33,6 +33,12 @@ def add_columns(df: pd.DataFrame, date_reference=None) -> pd.DataFrame:
     df["jours_retard"] = retard.clip(lower=0).astype("Int64")
 
     df["est_en_retard"] = (df["statut"] == "en retard").astype(int)
+
+    # Tranche de la balance âgée, calculée ici pour que Power BI utilise
+    # exactement les mêmes règles que Streamlit (une seule source de vérité).
+    df["tranche_retard"] = df["jours_retard"].map(tranche_retard).where(df["statut"] != "payée", "Payée")
+    ordre = {"Payée": 0} | {t: i + 1 for i, t in enumerate(TRANCHES_RETARD)}
+    df["ordre_tranche"] = df["tranche_retard"].map(ordre).astype(int)   # pour trier dans Power BI
     return df
 
 
