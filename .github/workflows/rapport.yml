@@ -1,0 +1,55 @@
+# Rapport hebdomadaire automatique (brique 5), sur les données de démo.
+# Tous les lundis à 7 h (heure de Paris en hiver), ou à la main : onglet Actions -> Run workflow.
+# Le rapport et les brouillons de relance sont téléchargeables dans « Artifacts ».
+# Telegram : optionnel. Ajoutez les secrets TELEGRAM_BOT_TOKEN et TELEGRAM_CHAT_ID
+# (Settings -> Secrets and variables -> Actions). Sans eux, l'envoi est simplement ignoré.
+
+name: Rapport hebdomadaire
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rapport:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Installer les dépendances
+        run: pip install -r requirements.txt
+
+      - name: Rapport de la semaine
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python scripts/rapport_hebdo.py --telegram
+
+      - name: Brouillons de relance
+        run: python scripts/relances.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rapport-et-relances
+          path: sorties/
+          retention-days: 30
+
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q

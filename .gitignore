@@ -15,3 +15,18 @@ Thumbs.db
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Secrets : jamais sur GitHub (.env.example, lui, est versionné)
+.env
+.env.*
+!.env.example
+
+# Sorties générées (rapports, brouillons de relance)
+sorties/
+
+# Modèles de langage et fichiers lourds (Ollama les stocke hors du projet, par sécurité)
+*.gguf
+*.safetensors
+*.bin
+.ollama/
+models/

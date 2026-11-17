@@ -1,0 +1,5 @@
+# Dépendances pour DÉVELOPPER : tout requirements.txt + les outils de test.
+-r requirements.txt
+pytest>=8.3
+httpx>=0.27          # client de test de l'API FastAPI
+qrcode[pil]>=7.4     # génère docs/qr_demo.png
