@@ -104,3 +104,16 @@ def test_chaque_reponse_a_ses_faits(ctx):
         r = repondre_faits(q, ctx)
         assert r.faits, f"Pas de faits pour : {q}"
         assert isinstance(r.texte, str) and r.texte
+
+
+# ---------- Les 30 questions de référence (data/questions_reference.csv) ----------
+
+def test_trente_questions_de_reference_sans_ia():
+    from scripts.evaluer_assistant import evaluer
+    res = evaluer(avec_ia=False)
+    assert len(res) == 30
+    assert res["juste"].all(), res[~res["juste"]].to_string()
+
+
+def test_nom_de_ville_ne_designe_pas_un_client():
+    assert trouver_client("Quelle est la météo à Lyon ?", CLIENTS) is None

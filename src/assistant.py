@@ -92,18 +92,21 @@ def normaliser(texte: str) -> str:
 
 
 # Mots trop courants dans les noms de clients pour les reconnaître à eux seuls
-MOTS_VIDES_CLIENT = {"sarl", "sci", "btp", "les", "des", "fils", "groupe", "client", "inconnu"}
+MOTS_VIDES_CLIENT = {"sarl", "sci", "btp", "les", "des", "fils", "groupe", "client", "inconnu",
+                     # noms de lieux : « la météo à Lyon » ne désigne pas « Bâtir Lyon Est »
+                     "lyon", "saint", "rhone", "villeurbanne", "confluence", "croix", "rousse", "parc"}
 
 # Chaque intention = des expressions à chercher dans la question (sans accents, minuscules)
 INTENTIONS = {
     "relancer": [r"relanc", r"rappeler", r"appeler", r"priorit", r"qui (me |nous )?doit",
-                 r"doi(ven)?t le plus", r"pires? (payeur|client)", r"mauvais payeur"],
+                 r"doi(ven)?t le plus", r"pires? (payeur|client)", r"mauvais payeur",
+                 r"quels? clients? .*doi(ven)?t", r"le plus .*en retard"],
     "tresorerie": [r"tresorerie", r"encaiss", r"rentrer", r"va (t.on |je )?toucher", r"\bcash\b",
                    r"semaines? prochaine", r"mois prochain", r"previsi", r"liquidit"],
     "risque": [r"risque", r"a venir", r"pas encore echu", r"va(-t-il| t il)? payer en retard",
                r"predi", r"probab"],
     "retards": [r"retard", r"impaye", r"echu", r"balance agee", r"90 j"],
-    "encours": [r"encours", r"me doit", r"nous doit", r"doit", r"reste a (payer|encaisser)", r"\bdu\b",
+    "encours": [r"encours", r"me doi(ven)?t", r"nous doi(ven)?t", r"doi(ven)?t", r"reste a (payer|encaisser)", r"\bdu\b",
                 r"combien .*(attend|dois)"],
     "ca": [r"chiffre d.affaires?", r"\bca\b (ht|total|de|du|en|par|\d{4})", r"^(mon |le )?ca\b", r"ventes?", r"facture combien",
            r"combien .*factur"],

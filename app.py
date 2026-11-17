@@ -15,7 +15,10 @@ from src.export import FICHIER_DEMO, FICHIER_PROPRE, to_powerbi_csv
 from src.features import construire_dataset, date_arrete
 from src.forecast import backtest, factures_ouvertes, prevoir, resume_backtest
 from src.kpis import STATUTS_ORDRE, add_columns, compute_kpis, filtrer
+from src.assistant import preparer_contexte, repondre, repondre_avec_ia
+from src.llm import MODELE, ollama_disponible
 from src.model import risques_a_venir
+from src.rag import charger_base
 
 MARINE = "#1f3a5f"
 MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin",
@@ -114,6 +117,18 @@ def predire(contenu: bytes, nom_fichier: str, date_ref: str) -> dict:
     }
 
 
+@st.cache_resource(show_spinner="Préparation de l'assistant…")
+def contexte_assistant(contenu: bytes, nom_fichier: str, date_ref: str):
+    _, df, rapport = traiter(contenu, nom_fichier, date_ref)
+    return preparer_contexte(df, rapport), charger_base()
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def ia_disponible() -> bool:
+    """Le modèle local tourne-t-il ? (revérifié chaque minute). En ligne : non -> version légère."""
+    return ollama_disponible()
+
+
 # ---------- En-tête et chargement ----------
 
 st.title("📊 PME Copilot")
@@ -178,7 +193,7 @@ kpis = compute_kpis(vue)
 # ---------- Onglets ----------
 
 onglets = st.tabs(["🧹 Nettoyage", "📈 Vue d'ensemble", "⏰ Retards", "👥 Clients", "🔮 Prédictions",
-                   "📄 Données & export"])
+                   "💬 Assistant", "📄 Données & export"])
 
 # ----- 1. Rapport de nettoyage -----
 with onglets[0]:
@@ -405,8 +420,59 @@ with onglets[4]:
         "pourquoi": "Pourquoi",
     })
 
-# ----- 6. Données & export -----
+# ----- 6. Assistant -----
+SUGGESTIONS = ["Combien me doit Dupont BTP ?", "Qui dois-je relancer en priorité ?",
+               "Combien va rentrer sous 4 semaines ?", "C'est quoi la balance âgée ?"]
+
+
+def afficher_reponse(r) -> None:
+    st.markdown(r.texte)
+    st.caption(f"{r.mode} · {r.verification}" if r.verification else r.mode)
+    if r.tableau is not None and len(r.tableau):
+        st.dataframe(r.tableau, hide_index=True, width="stretch", height=220)
+    if r.faits or r.passages:
+        with st.expander("Faits utilisés et sources"):
+            st.markdown("\n".join(f"- {f}" for f in r.faits) or "—")
+            if r.passages:
+                st.caption("Sources : " + " · ".join(p.reference for p in r.passages))
+
+
 with onglets[5]:
+    ctx_ia, base_doc = contexte_assistant(contenu, nom, date_ref)
+    avec_ia = ia_disponible()
+    if avec_ia:
+        avec_ia = st.toggle(f"Reformuler avec l'IA locale ({MODELE})", value=True,
+                            help="Plus naturel, mais 7 à 25 s par réponse sans carte graphique. "
+                                 "Les chiffres restent ceux du tableau de bord : un garde-fou rejette tout chiffre inventé.")
+    else:
+        st.info("⚡ **Version légère : réponses sans IA.** Les chiffres viennent directement du tableau de bord. "
+                "(Le modèle local Ollama n'est pas disponible ici.)")
+    st.caption("Je ne calcule jamais moi-même : je choisis le bon calcul du tableau de bord, puis je l'explique.")
+
+    historique = st.session_state.setdefault("discussion", [])
+    cols = st.columns(len(SUGGESTIONS))
+    question = None
+    for col, suggestion in zip(cols, SUGGESTIONS):
+        if col.button(suggestion, width="stretch"):
+            question = suggestion
+    question = st.chat_input("Posez votre question sur vos factures…") or question
+
+    if question:
+        with st.spinner("Je cherche…" if not avec_ia else "Je cherche, puis je reformule (quelques secondes)…"):
+            r = repondre_avec_ia(question, ctx_ia, base_doc) if avec_ia else repondre(question, ctx_ia, base_doc)
+        historique.append((question, r))
+
+    for q, r in reversed(historique[-10:]):           # la plus récente en haut
+        with st.chat_message("user"):
+            st.markdown(q)
+        with st.chat_message("assistant"):
+            afficher_reponse(r)
+    if historique and st.button("Effacer la discussion"):
+        st.session_state["discussion"] = []
+        st.rerun()
+
+# ----- 7. Données & export -----
+with onglets[6]:
     st.markdown("CSV au format **Power BI français** : séparateur `;`, virgule décimale, UTF-8. "
                 "Colonnes ajoutées : `annee`, `mois`, `montant_ttc`, `jours_retard`, `est_en_retard`.")
     b1, b2 = st.columns(2)

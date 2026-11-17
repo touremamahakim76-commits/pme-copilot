@@ -1,0 +1,31 @@
+question;intention;client;doit_contenir
+Combien me doit Dupont BTP ?;encours;Dupont BTP;104 426 €
+combien me doit dupond;encours;Dupont BTP;104 426 €
+Combien mes clients me doivent au total ?;encours;;1 277 851 €
+Qui dois-je relancer en priorité ?;relancer;;Bâtir Lyon Est
+Quel client me doit le plus d'argent en retard ?;relancer;;Bâtir Lyon Est
+Qui sont les mauvais payeurs ?;relancer;;
+Combien va rentrer dans les 4 prochaines semaines ?;tresorerie;;440 435 €
+Quelle trésorerie sur les 12 prochaines semaines ?;tresorerie;;887 186 €
+Combien vais-je encaisser le mois prochain ?;tresorerie;;
+Quelles factures risquent d'être payées en retard ?;risque;;57 factures
+Est-ce que la Mairie va payer en retard ?;risque;Mairie de Saint-Priest;99 %
+Pourquoi Dupont BTP est à risque ?;risque;Dupont BTP;74 %
+Combien de factures sont en retard ?;retards;;
+Combien d'impayés depuis plus de 90 jours ?;retards;;
+Bâtir Lyon Est a combien de factures en retard ?;retards;Bâtir Lyon Est;
+Quel est mon chiffre d'affaires 2025 ?;ca;;3 577 729 €
+CA de Martin en 2026;ca;Martin Construction;470 095 €
+Quel est le chiffre d'affaires total ?;ca;;8 357 364 €
+Quels sont mes meilleurs clients ?;top_clients;;Martin Construction
+Top 5 des clients;top_clients;;Martin Construction
+Mes clients paient en combien de temps ?;delai;;52 jours
+Moreau paie à l'heure ?;delai;SARL Moreau & Fils;49 jours
+Parle-moi de Bâtir Lyon Est;client;Bâtir Lyon Est;780 566 €
+Où en est la facture F2026-01825 ?;facture;Garage Faure Auto;15 203 €
+Combien de doublons as-tu supprimés ?;nettoyage;;130 doublons
+C'est quoi la balance âgée ?;retards;;Balance âgée
+Que veut dire encours ?;encours;;Encours client
+Qu'est-ce qu'une fuite de données ?;explication;;Fuite de données
+Pourquoi la V2 n'est pas utilisée pour les retards ?;retards;;77,1 %
+Quelle est la météo à Lyon ?;inconnue;;
