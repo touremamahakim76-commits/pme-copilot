@@ -12,13 +12,16 @@ import streamlit as st
 
 from src.cleaning import clean_invoices, load_invoices, normaliser_numero, resume_rapport
 from src.export import FICHIER_DEMO, FICHIER_PROPRE, to_powerbi_csv
-from src.kpis import add_columns, compute_kpis
+from src.kpis import STATUTS_ORDRE, add_columns, compute_kpis, filtrer
 
 MARINE = "#1f3a5f"
-GRIS = "#5b6675"
 MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin",
                "juil.", "août", "sept.", "oct.", "nov.", "déc."]
-COULEURS_STATUT ={"payée": "#0ca30c", "en attente": "#fab219", "en retard": "#d03b3b"}
+COULEURS_STATUT = {"payée": "#0ca30c", "en attente": "#fab219", "en retard": "#d03b3b"}
+# Balance âgée : gris pour "pas encore échue", puis du rouge clair au rouge foncé
+COULEURS_TRANCHE = {"Non échue": "#9aa7b8", "1-30 j": "#f2b8b5", "31-60 j": "#e57873",
+                    "61-90 j": "#c73a3a", "> 90 j": "#7f1d1d"}
+DATES = ["date_facture", "date_echeance", "date_paiement"]
 
 st.set_page_config(page_title="PME Copilot", page_icon="📊", layout="wide")
 
@@ -34,6 +37,7 @@ st.markdown(f"""
       background: {MARINE}; color: #ffffff; border-radius: 10px;
       padding: 18px 22px; font-size: 1.15rem; line-height: 1.5; margin: 6px 0 16px;
   }}
+  button[data-baseweb="tab"] p {{ font-size: 1.05rem; }}
 </style>
 """, unsafe_allow_html=True)
 
@@ -49,14 +53,36 @@ def euros(x) -> str:
     return f"{nombre(x)} €"
 
 
+def euros_court(x) -> str:
+    """Version courte pour les cartes KPI : 8 357 364 -> '8,36 M€', 826 205 -> '826 k€'."""
+    if abs(x) >= 1_000_000:
+        return f"{nombre(x / 1_000_000, 2)} M€"
+    if abs(x) >= 10_000:
+        return f"{nombre(x / 1_000)} k€"
+    return euros(x)
+
+
+def colonne_euros(titre: str):
+    """Colonne de tableau en euros, avec séparateur de milliers selon la langue du navigateur."""
+    return st.column_config.NumberColumn(f"{titre} (€)", format="localized")
+
+
+def pourcent(x) -> str:
+    return "—" if x is None else f"{nombre(x * 100)} %"
+
+
 def style_graphique(fig, hauteur=360):
     fig.update_layout(height=hauteur, margin=dict(l=10, r=10, t=10, b=10),
                       plot_bgcolor="#ffffff", paper_bgcolor="#ffffff",
                       font=dict(color="#1b2432"), separators=", ",
-                      hoverlabel=dict(bgcolor="#ffffff"))
+                      hoverlabel=dict(bgcolor="#ffffff"), showlegend=False)
     fig.update_xaxes(showgrid=False, linecolor="#c9d1dc", title=None)
     fig.update_yaxes(gridcolor="#eef1f5", zeroline=False, title=None)
     return fig
+
+
+def format_dates():
+    return {c: st.column_config.DateColumn(format="DD/MM/YYYY") for c in DATES}
 
 
 # ---------- Traitement (mis en cache : recalculé seulement si le fichier change) ----------
@@ -102,98 +128,198 @@ except ValueError as erreur:
     st.error(f"Impossible de traiter ce fichier : {erreur}")
     st.stop()
 
+if df.empty:
+    st.warning("Aucune facture exploitable dans ce fichier après nettoyage.")
+    st.stop()
+
 if st.session_state.get("demo") and fichier is None:
-    FICHIER_PROPRE.write_bytes(to_powerbi_csv(df))   # fichier prêt pour Power BI (brique 2)
+    FICHIER_PROPRE.write_bytes(to_powerbi_csv(df))   # fichier prêt pour Power BI
 
-# ---------- 1. Rapport de nettoyage ----------
+# ---------- Filtres (barre latérale) ----------
 
-st.header("1. Rapport de nettoyage")
-st.markdown(f'<div class="chiffre-cle">✅ {resume_rapport(rapport)}</div>', unsafe_allow_html=True)
+with st.sidebar:
+    st.header("🔎 Filtres")
+    st.caption("S'appliquent aux onglets du tableau de bord (pas au rapport de nettoyage).")
+    premier, dernier = df["date_facture"].min().date(), df["date_facture"].max().date()
+    periode = st.date_input("Période de facturation", value=(premier, dernier),
+                            min_value=premier, max_value=dernier, format="DD/MM/YYYY")
+    clients = st.multiselect("Clients", sorted(df["client"].unique()), placeholder="Tous les clients")
+    statuts = st.multiselect("Statuts", STATUTS_ORDRE, placeholder="Tous les statuts")
 
-c1, c2, c3, c4, c5 = st.columns(5)
-c1.metric("Lignes propres", nombre(rapport["lignes_apres"]),
-          f"-{nombre(rapport['lignes_avant'] - rapport['lignes_apres'])} sur {nombre(rapport['lignes_avant'])}",
-          delta_color="off")
-c2.metric("Doublons supprimés", nombre(rapport["doublons_supprimes"]))
-c3.metric("Dates corrigées", nombre(rapport["dates_corrigees"]))
-c4.metric("Montants corrigés", nombre(rapport["montants_corriges"]))
-c5.metric("Clients unifiés", f"{rapport['clients_variantes']} → {rapport['clients_uniques']}")
+# Pendant la saisie d'une plage, date_input ne renvoie qu'une date : on attend la 2e
+debut, fin = (periode[0], periode[1]) if len(periode) == 2 else (periode[0], dernier)
+vue = filtrer(df, debut, fin, clients, statuts)
+filtre_actif = len(vue) != len(df)
 
-with st.expander("Détail : valeurs manquantes, statuts et noms de clients"):
-    gauche, droite = st.columns(2)
-    with gauche:
-        st.markdown("**Valeurs manquantes traitées**")
-        for colonne, message in rapport["valeurs_manquantes_traitees"].items():
-            st.markdown(f"- `{colonne}` : {message}")
-        st.markdown(f"- `statut` : {nombre(rapport['statuts_harmonises'])} écritures harmonisées, "
-                    f"dont {rapport['statuts_corriges']} incohérentes avec les dates corrigées")
-    with droite:
-        st.markdown("**Noms de clients regroupés** (exemples)")
-        correspondance = pd.DataFrame(list(rapport["correspondance_clients"].items()),
-                                      columns=["Écrit dans le fichier", "Devenu"])
-        st.dataframe(correspondance, hide_index=True, height=240, width="stretch")
+with st.sidebar:
+    st.markdown(f"**{nombre(len(vue))}** factures sélectionnées sur {nombre(len(df))}")
 
-# Avant / après sur les MÊMES factures, pour voir l'effet du nettoyage
-exemple = brut.head(6)
-numeros = exemple["numero_facture"].map(normaliser_numero)
-apres = df.set_index("numero_facture").reindex(numeros.dropna().unique()).dropna(how="all")
-st.markdown("**Avant** (fichier brut, 6 premières lignes)")
-st.dataframe(exemple, hide_index=True, width="stretch")
-st.markdown("**Après** (les mêmes factures, nettoyées)")
-st.dataframe(apres.reset_index()[brut.columns.intersection(df.columns)], hide_index=True,
-             width="stretch",
-             column_config={c: st.column_config.DateColumn(format="DD/MM/YYYY")
-                            for c in ["date_facture", "date_echeance", "date_paiement"]})
+kpis = compute_kpis(vue)
 
-# ---------- 2. Tableau de bord ----------
+# ---------- Onglets ----------
 
-st.header("2. Tableau de bord")
-kpis = compute_kpis(df)
+onglets = st.tabs(["🧹 Nettoyage", "📈 Vue d'ensemble", "⏰ Retards", "👥 Clients", "📄 Données & export"])
 
-k1, k2, k3, k4 = st.columns(4)
-k1.metric("Chiffre d'affaires HT", euros(kpis["ca_total"]))
-k2.metric("Factures en retard", nombre(kpis["en_retard"]["nombre"]),
-          f"{euros(kpis['en_retard']['montant_ttc'])} TTC à relancer", delta_color="inverse")
-delai = kpis["delai_moyen_paiement"]
-k3.metric("Délai moyen de paiement", f"{nombre(delai, 1)} jours" if delai is not None else "—")
-k4.metric("Factures / clients", f"{nombre(kpis['nb_factures'])} / {kpis['nb_clients']}")
+# ----- 1. Rapport de nettoyage -----
+with onglets[0]:
+    st.markdown(f'<div class="chiffre-cle">✅ {resume_rapport(rapport)}</div>', unsafe_allow_html=True)
 
-g1, g2 = st.columns([3, 2])
-with g1:
-    st.subheader("Chiffre d'affaires HT par mois")
-    ca_mois = kpis["ca_par_mois"].copy()
-    ca_mois["libelle"] = [f"{MOIS_COURTS[d.month - 1]} {d:%y}" for d in ca_mois["mois"]]
-    fig = px.bar(ca_mois, x="libelle", y="ca_ht")
-    fig.update_traces(marker_color=MARINE, hovertemplate="%{x}<br>%{y:,.0f} € HT<extra></extra>")
-    fig.update_yaxes(ticksuffix=" €")
-    st.plotly_chart(style_graphique(fig), width="stretch")
-with g2:
-    st.subheader("Répartition par statut")
-    statuts = kpis["repartition_statut"]
-    fig = px.bar(statuts, x="nb_factures", y="statut", orientation="h", color="statut",
-                 color_discrete_map=COULEURS_STATUT, text="nb_factures",
-                 custom_data=["montant_ht"])
-    fig.update_traces(hovertemplate="%{y} : %{x} factures<br>%{customdata[0]:,.0f} € HT<extra></extra>",
-                      textposition="outside", cliponaxis=False)
-    fig.update_layout(showlegend=False)
-    fig.update_yaxes(categoryorder="total ascending")
-    st.plotly_chart(style_graphique(fig), width="stretch")
+    c1, c2, c3, c4, c5 = st.columns(5)
+    c1.metric("Lignes propres", nombre(rapport["lignes_apres"]),
+              f"-{nombre(rapport['lignes_avant'] - rapport['lignes_apres'])} sur {nombre(rapport['lignes_avant'])}",
+              delta_color="off")
+    c2.metric("Doublons supprimés", nombre(rapport["doublons_supprimes"]))
+    c3.metric("Dates corrigées", nombre(rapport["dates_corrigees"]))
+    c4.metric("Montants corrigés", nombre(rapport["montants_corriges"]))
+    c5.metric("Clients unifiés", f"{rapport['clients_variantes']} → {rapport['clients_uniques']}")
 
-st.subheader("Top 10 clients (CA HT)")
-top = kpis["top_clients"].sort_values("ca_ht")
-fig = px.bar(top, x="ca_ht", y="client", orientation="h", custom_data=["nb_factures", "part_ca"])
-fig.update_traces(marker_color=MARINE,
-                  hovertemplate="%{y}<br>%{x:,.0f} € HT · %{customdata[0]} factures"
-                                "<br>%{customdata[1]:.1%} du CA<extra></extra>")
-fig.update_xaxes(ticksuffix=" €")
-st.plotly_chart(style_graphique(fig, 380), width="stretch")
+    with st.expander("Détail : valeurs manquantes, statuts et noms de clients"):
+        gauche, droite = st.columns(2)
+        with gauche:
+            st.markdown("**Valeurs manquantes traitées**")
+            for colonne, message in rapport["valeurs_manquantes_traitees"].items():
+                st.markdown(f"- `{colonne}` : {message}")
+            st.markdown(f"- `statut` : {nombre(rapport['statuts_harmonises'])} écritures harmonisées, "
+                        f"dont {rapport['statuts_corriges']} incohérentes avec les dates corrigées")
+        with droite:
+            st.markdown("**Noms de clients regroupés**")
+            correspondance = pd.DataFrame(list(rapport["correspondance_clients"].items()),
+                                          columns=["Écrit dans le fichier", "Devenu"])
+            st.dataframe(correspondance, hide_index=True, height=240, width="stretch")
 
-# ---------- 3. Export ----------
+    # Avant / après sur les MÊMES factures, pour voir l'effet du nettoyage
+    exemple = brut.head(6)
+    numeros = exemple["numero_facture"].map(normaliser_numero)
+    apres = df.set_index("numero_facture").reindex(numeros.dropna().unique()).dropna(how="all")
+    st.markdown("**Avant** (fichier brut, 6 premières lignes)")
+    st.dataframe(exemple, hide_index=True, width="stretch")
+    st.markdown("**Après** (les mêmes factures, nettoyées)")
+    st.dataframe(apres.reset_index()[brut.columns.intersection(df.columns)], hide_index=True,
+                 width="stretch", column_config=format_dates())
 
-st.header("3. Télécharger le fichier nettoyé")
-st.markdown("CSV au format **Power BI français** : séparateur `;`, virgule décimale, UTF-8. "
-            "Colonnes ajoutées : `annee`, `mois`, `montant_ttc`, `jours_retard`, `est_en_retard`.")
-st.download_button("⬇️ Télécharger factures_propres.csv", data=to_powerbi_csv(df),
-                   file_name="factures_propres.csv", mime="text/csv", type="primary")
-with st.expander("Aperçu du fichier nettoyé"):
-    st.dataframe(df, hide_index=True, width="stretch", height=320)
+# ----- 2. Vue d'ensemble -----
+with onglets[1]:
+    if filtre_actif:
+        st.caption(f"🔎 Filtre actif : {nombre(len(vue))} factures sur {nombre(len(df))}.")
+    k1, k2, k3, k4, k5 = st.columns(5)
+    neutre = dict(delta_color="off", delta_arrow="off")       # sous-titre gris, sans flèche
+    k1.metric("CA HT", euros_court(kpis["ca_total"]),
+              f"{nombre(kpis['nb_factures'])} factures", **neutre,
+              help=f"{euros(kpis['ca_total'])} HT, {kpis['nb_clients']} clients")
+    k2.metric("Encours TTC", euros_court(kpis["encours_ttc"]), "reste à encaisser", **neutre,
+              help=f"{euros(kpis['encours_ttc'])} TTC non encore payés (en attente + en retard)")
+    k3.metric("En retard", nombre(kpis["en_retard"]["nombre"]),
+              f"{euros_court(kpis['en_retard']['montant_ttc'])} TTC", delta_color="inverse",
+              delta_arrow="off", help="Factures non payées dont l'échéance est passée")
+    delai = kpis["delai_moyen_paiement"]
+    k4.metric("Délai de paiement", f"{nombre(delai, 1)} j" if delai is not None else "—",
+              "en moyenne", **neutre, help="Jours entre la date de facture et le paiement")
+    k5.metric("Payées à l'heure", pourcent(kpis["taux_a_l_heure"]), "des factures payées", **neutre,
+              help="Part des factures payées au plus tard à leur échéance")
+
+    if vue.empty:
+        st.info("Aucune facture ne correspond aux filtres.")
+    else:
+        g1, g2 = st.columns([3, 2])
+        with g1:
+            st.subheader("Chiffre d'affaires HT par mois")
+            ca_mois = kpis["ca_par_mois"].copy()
+            ca_mois["libelle"] = [f"{MOIS_COURTS[d.month - 1]} {d:%y}" for d in ca_mois["mois"]]
+            fig = px.bar(ca_mois, x="libelle", y="ca_ht")
+            fig.update_traces(marker_color=MARINE, hovertemplate="%{x}<br>%{y:,.0f} € HT<extra></extra>")
+            fig.update_yaxes(ticksuffix=" €")
+            st.plotly_chart(style_graphique(fig), width="stretch")
+        with g2:
+            st.subheader("Répartition par statut")
+            fig = px.bar(kpis["repartition_statut"], x="nb_factures", y="statut", orientation="h",
+                         color="statut", color_discrete_map=COULEURS_STATUT, text="nb_factures",
+                         custom_data=["montant_ht"])
+            fig.update_traces(hovertemplate="%{y} : %{x} factures<br>%{customdata[0]:,.0f} € HT<extra></extra>",
+                              textposition="outside", cliponaxis=False)
+            fig.update_yaxes(categoryorder="total ascending")
+            st.plotly_chart(style_graphique(fig), width="stretch")
+
+# ----- 3. Retards -----
+with onglets[2]:
+    balance = kpis["balance_agee"]
+    plus_90 = balance.set_index("tranche").loc["> 90 j", "montant_ttc"]
+    r1, r2, r3 = st.columns(3)
+    r1.metric("Montant en retard TTC", euros(kpis["en_retard"]["montant_ttc"]),
+              f"{nombre(kpis['en_retard']['nombre'])} factures", delta_color="off", delta_arrow="off")
+    r2.metric("Dont retard > 90 jours", euros(plus_90),
+              "risque d'impayé élevé", delta_color="inverse", delta_arrow="off")
+    r3.metric("Pas encore échu TTC", euros(balance.set_index("tranche").loc["Non échue", "montant_ttc"]),
+              "à surveiller", delta_color="off", delta_arrow="off")
+
+    g1, g2 = st.columns([2, 3])
+    with g1:
+        st.subheader("Balance âgée des impayés")
+        st.caption("Montant TTC non payé, par ancienneté du retard.")
+        fig = px.bar(balance, x="tranche", y="montant_ttc", color="tranche",
+                     color_discrete_map=COULEURS_TRANCHE, custom_data=["nb_factures"])
+        fig.update_traces(hovertemplate="%{x}<br>%{y:,.0f} € TTC · %{customdata[0]} factures<extra></extra>")
+        fig.update_yaxes(ticksuffix=" €")
+        st.plotly_chart(style_graphique(fig, 380), width="stretch")
+    with g2:
+        st.subheader("Clients à relancer en priorité")
+        st.caption("Les 10 clients qui doivent le plus d'argent en retard.")
+        relance = kpis["clients_a_relancer"]
+        st.dataframe(
+            relance, hide_index=True, width="stretch", height=380,
+            column_config={
+                "client": "Client",
+                "montant_du_ttc": st.column_config.ProgressColumn(
+                    "Dû en retard (€ TTC)", format="localized", min_value=0,
+                    max_value=float(relance["montant_du_ttc"].max()) if len(relance) else 1.0),
+                "nb_factures": "Factures",
+                "retard_max_jours": st.column_config.NumberColumn("Retard max", format="%d j"),
+                "retard_moyen_jours": st.column_config.NumberColumn("Retard moyen", format="%d j"),
+            })
+
+    st.subheader("Factures en retard")
+    en_retard = (vue[vue["statut"] == "en retard"]
+                 .sort_values("jours_retard", ascending=False)
+                 [["numero_facture", "client", "date_facture", "date_echeance", "montant_ttc", "jours_retard"]])
+    st.dataframe(en_retard, hide_index=True, width="stretch", height=300,
+                 column_config=format_dates() | {
+                     "montant_ttc": colonne_euros("Montant TTC"),
+                     "jours_retard": st.column_config.NumberColumn("Jours de retard", format="%d j")})
+
+# ----- 4. Clients -----
+with onglets[3]:
+    st.subheader("Top 10 clients (CA HT)")
+    top = kpis["top_clients"].sort_values("ca_ht")
+    fig = px.bar(top, x="ca_ht", y="client", orientation="h", custom_data=["nb_factures", "part_ca"])
+    fig.update_traces(marker_color=MARINE,
+                      hovertemplate="%{y}<br>%{x:,.0f} € HT · %{customdata[0]} factures"
+                                    "<br>%{customdata[1]:.1%} du CA<extra></extra>")
+    fig.update_xaxes(ticksuffix=" €")
+    st.plotly_chart(style_graphique(fig, 380), width="stretch")
+
+    st.subheader("Fiche de chaque client")
+    st.caption("Cliquez sur un en-tête de colonne pour trier (ex. : « Payées à l'heure » pour voir les mauvais payeurs).")
+    st.dataframe(
+        kpis["synthese_clients"].round({"ca_ht": 0, "encours_ttc": 0, "montant_en_retard_ttc": 0}),
+        hide_index=True, width="stretch", height=420,
+        column_config={
+            "client": "Client",
+            "ca_ht": colonne_euros("CA HT"),
+            "nb_factures": "Factures",
+            "encours_ttc": colonne_euros("Encours TTC"),
+            "montant_en_retard_ttc": colonne_euros("Dont en retard"),
+            "delai_moyen_jours": st.column_config.NumberColumn("Délai moyen", format="%.0f j"),
+            "taux_a_l_heure": st.column_config.ProgressColumn(
+                "Payées à l'heure", format="percent", min_value=0, max_value=1),
+        })
+
+# ----- 5. Données & export -----
+with onglets[4]:
+    st.markdown("CSV au format **Power BI français** : séparateur `;`, virgule décimale, UTF-8. "
+                "Colonnes ajoutées : `annee`, `mois`, `montant_ttc`, `jours_retard`, `est_en_retard`.")
+    b1, b2 = st.columns(2)
+    b1.download_button("⬇️ Télécharger tout le fichier nettoyé", data=to_powerbi_csv(df),
+                       file_name="factures_propres.csv", mime="text/csv", type="primary", width="stretch")
+    b2.download_button(f"⬇️ Télécharger la sélection ({nombre(len(vue))} factures)",
+                       data=to_powerbi_csv(vue), file_name="factures_selection.csv",
+                       mime="text/csv", width="stretch", disabled=not filtre_actif)
+    st.dataframe(vue, hide_index=True, width="stretch", height=420, column_config=format_dates())

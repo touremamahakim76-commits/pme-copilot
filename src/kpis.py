@@ -87,6 +87,7 @@ def repartition_statut(df: pd.DataFrame) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 
 TRANCHES_RETARD = ["Non échue", "1-30 j", "31-60 j", "61-90 j", "> 90 j"]
+STATUTS_ORDRE = ["payée", "en attente", "en retard"]
 
 
 def filtrer(df: pd.DataFrame, debut=None, fin=None, clients=None, statuts=None) -> pd.DataFrame:
@@ -163,6 +164,26 @@ def clients_a_relancer(df: pd.DataFrame, n: int = 10) -> pd.DataFrame:
                   .reset_index())
 
 
+def synthese_clients(df: pd.DataFrame) -> pd.DataFrame:
+    """Une ligne par client : CA, nombre de factures, encours, délai moyen,
+    part des factures payées à l'heure. Trié par CA décroissant."""
+    def resume(g: pd.DataFrame) -> pd.Series:
+        return pd.Series({
+            "ca_ht": round(g["montant_ht"].sum(), 2),
+            "nb_factures": len(g),
+            "encours_ttc": encours(g),
+            "montant_en_retard_ttc": round(g.loc[g["statut"] == "en retard", "montant_ttc"].sum(), 2),
+            "delai_moyen_jours": delai_moyen_paiement(g),
+            "taux_a_l_heure": taux_paiement_a_l_heure(g),
+        })
+    if df.empty:
+        return pd.DataFrame(columns=["client", "ca_ht", "nb_factures", "encours_ttc",
+                                     "montant_en_retard_ttc", "delai_moyen_jours", "taux_a_l_heure"])
+    return (df.groupby("client")[df.columns.drop("client")].apply(resume)
+              .astype({"nb_factures": int})
+              .sort_values("ca_ht", ascending=False).reset_index())
+
+
 def compute_kpis(df: pd.DataFrame) -> dict:
     """Tous les indicateurs d'un coup (pratique pour l'interface et, plus tard, l'API).
 
@@ -185,5 +206,6 @@ def compute_kpis(df: pd.DataFrame) -> dict:
             "taux_a_l_heure": taux_paiement_a_l_heure(df),
             "balance_agee": balance_agee(df),
             "clients_a_relancer": clients_a_relancer(df),
+            "synthese_clients": synthese_clients(df),
         }
     return kpis

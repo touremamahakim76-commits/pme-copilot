@@ -7,7 +7,7 @@ from src.cleaning import clean_invoices
 from src.export import to_powerbi_csv
 from src.kpis import (
     TRANCHES_RETARD, add_columns, balance_agee, clients_a_relancer, compute_kpis, encours,
-    filtrer, taux_paiement_a_l_heure, tranche_retard,
+    filtrer, synthese_clients, taux_paiement_a_l_heure, tranche_retard,
 )
 
 DATE_REF = "2026-01-15"
@@ -96,3 +96,13 @@ def test_kpis_sur_selection_vide_ne_plantent_pas():
     assert k["taux_a_l_heure"] is None
     assert k["balance_agee"]["nb_factures"].sum() == 0
     assert k["clients_a_relancer"].empty
+
+
+def test_synthese_clients():
+    synthese = synthese_clients(petit_jeu()).set_index("client")
+    assert synthese.index.tolist() == ["B", "A"]                       # trié par CA
+    assert synthese.loc["B", "nb_factures"] == 2
+    assert synthese.loc["B", "encours_ttc"] == 2400.0
+    assert synthese.loc["B", "taux_a_l_heure"] == 0.0                  # F2 payée en retard
+    assert synthese.loc["A", "delai_moyen_jours"] == 20.0
+    assert synthese_clients(petit_jeu().iloc[0:0]).empty
