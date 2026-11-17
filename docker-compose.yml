@@ -1,0 +1,34 @@
+# Lancer l'appli + l'API :          docker compose up --build
+#   appli : http://localhost:8501     API : http://localhost:8000/docs
+# Avec l'IA locale en plus (≈ 2 Go à télécharger la première fois) :
+#   docker compose --profile ia up --build
+#   puis, une seule fois : docker compose exec ollama ollama pull qwen2.5:3b
+# Sans le profil « ia », l'assistant fonctionne en version légère (réponses sans IA).
+
+services:
+  app:
+    build: .
+    ports:
+      - "8501:8501"
+    environment:
+      OLLAMA_URL: http://ollama:11434
+    restart: unless-stopped
+
+  api:
+    build: .
+    command: ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "8000:8000"
+    environment:
+      OLLAMA_URL: http://ollama:11434
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ia"]
+    volumes:
+      - ollama_modeles:/root/.ollama     # le modèle reste HORS du projet et hors de Git
+    restart: unless-stopped
+
+volumes:
+  ollama_modeles:

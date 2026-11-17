@@ -19,11 +19,12 @@ C'est pour ça que l'interface montre toujours les faits utilisés.
 from __future__ import annotations
 
 import json
+import os
 import re
 import urllib.error
 import urllib.request
 
-URL_OLLAMA = "http://localhost:11434"
+URL_OLLAMA = os.environ.get("OLLAMA_URL", "http://localhost:11434")     # réglable pour Docker
 MODELE = "qwen2.5:3b"
 
 CONSIGNES = """Tu es l'assistant de PME Copilot, un outil de suivi des factures pour une PME du BTP.

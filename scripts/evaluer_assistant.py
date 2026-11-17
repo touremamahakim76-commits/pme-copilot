@@ -42,7 +42,7 @@ def evaluer(avec_ia: bool = False) -> pd.DataFrame:
             "question": c.question,
             "intention_ok": r.intention == c.intention,
             "client_ok": (r.client or "") == c.client,
-            "chiffre_ok": c.doit_contenir in texte,
+            "chiffre_ok": c.doit_contenir.lower() in texte.lower(),     # « Balance âgée » = « la balance âgée »
             "mode": r.mode,
             "rejet": r.verification.startswith("Réponse IA non utilisée"),
             "secondes": round(time.time() - debut, 1),
