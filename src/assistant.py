@@ -22,6 +22,7 @@ from src.features import construire_dataset, date_arrete
 from src.forecast import factures_ouvertes, prevoir
 from src.kpis import compute_kpis
 from src.model import risques_a_venir
+from src import llm
 from src.rag import SEUIL as SEUIL_RAG
 from src.rag import BaseDocumentaire, Passage, est_question_explication
 
@@ -79,6 +80,8 @@ class Reponse:
     tableau: pd.DataFrame | None = None
     client: str | None = None
     passages: list[Passage] = field(default_factory=list)   # extraits de la documentation (RAG)
+    mode: str = "sans IA"                        # "IA (qwen2.5:3b)" si le modèle de langage a reformulé
+    verification: str = ""                       # résultat du garde-fou
 
 
 # ---------- 1. Comprendre la question ----------
@@ -399,4 +402,28 @@ def repondre(question: str, ctx: Contexte, base: BaseDocumentaire | None = None)
         r.texte = f"{explication}\n\n**Chez vous :** {r.texte}"
     else:
         r.texte += "\n\n" + explication
+    return r
+
+
+# ---------- 4. Reformulation par le modèle de langage local (optionnelle) ----------
+
+# Rien à reformuler (aide) ou listes déjà claires, qu'un petit modèle risque d'abîmer
+SANS_IA = {"aide", "inconnue", "nettoyage", "relancer", "top_clients"}
+
+
+def repondre_avec_ia(question: str, ctx: Contexte, base: BaseDocumentaire | None = None,
+                     modele: str = llm.MODELE, generateur=None) -> Reponse:
+    """Comme repondre(), puis le modèle de langage reformule les faits.
+    Si le garde-fou détecte un nombre inventé, on garde la réponse sans IA."""
+    r = repondre(question, ctx, base)
+    if r.intention in SANS_IA or not (r.faits or r.passages):
+        return r
+    extraits = [(p.titre, extrait(p.texte, 700)) for p in r.passages[:2]]
+    base_texte = re.sub(r"\*\*|📖", "", r.texte).strip()           # la réponse sans IA, sans mise en forme
+    texte, statut = llm.reformuler(question, base_texte, extraits, modele=modele, generateur=generateur)
+    if texte is None:
+        r.verification = f"Réponse IA non utilisée ({statut}) : réponse sans IA affichée."
+        return r
+    r.texte, r.mode = texte, f"IA ({modele})"
+    r.verification = "✅ Chiffres vérifiés : tous les nombres viennent des calculs du tableau de bord."
     return r
