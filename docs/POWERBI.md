@@ -9,6 +9,8 @@ Le kit est dans [`powerbi/`](../powerbi) :
 | `theme_pme_copilot.json` | Thème : bleu marine, fond clair, couleurs de statut |
 | `calendrier.dax` | Table calendrier (pour les analyses par mois et l'évolution) |
 | `mesures.dax` | Les 14 mesures, chacune liée à sa fonction Python |
+| `mesures_a_coller.dax` | Les mêmes 14 mesures, à coller en une fois dans la vue « Requête DAX » |
+| `pme_copilot.pbix` | Le rapport terminé |
 
 **Règle d'or :** Power BI ne recalcule pas le nettoyage. Il lit `factures_propres.csv`, déjà propre, et toutes les règles métier (statut, jours de retard, tranches) viennent de Python. Les deux outils donnent donc les mêmes chiffres, et on le vérifie à l'étape 6.
 
@@ -56,6 +58,8 @@ Garde la sortie de la 2e commande sous les yeux.
 
 1. Sélectionne la table `factures_propres`, puis **Nouvelle mesure**.
 2. Colle **une seule mesure** de `mesures.dax` (de `Nom =` jusqu'à la ligne vide). Recommence pour les 14.
+
+   **Plus rapide :** vue **Requête DAX** (4e icône à gauche), colle tout `mesures_a_coller.dax`, exécute, puis **Mettre à jour le modèle avec les modifications** : les 14 mesures sont créées d'un coup.
 3. Mets en forme les mesures (onglet **Outils de mesure**) :
    - montants : *Devise €*, 0 décimale ;
    - `Taux payées à l'heure` et `Part encours en retard` : *Pourcentage*, 1 décimale ;

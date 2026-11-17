@@ -1,0 +1,65 @@
+// =====================================================================
+// À coller EN UNE FOIS dans la vue "Requête DAX" de Power BI Desktop
+// (4e icône à gauche), puis cliquer sur "Mettre à jour le modèle avec
+// les modifications". Les 14 mesures de mesures.dax sont créées d'un coup.
+// Prérequis : la table Calendrier existe déjà (étape 2 de POWERBI.md).
+// =====================================================================
+
+DEFINE
+    MEASURE factures_propres[CA HT] =
+        SUM ( factures_propres[montant_ht] )
+
+    MEASURE factures_propres[CA TTC] =
+        SUM ( factures_propres[montant_ttc] )
+
+    MEASURE factures_propres[Nb factures] =
+        COUNTROWS ( factures_propres )
+
+    MEASURE factures_propres[Nb clients] =
+        DISTINCTCOUNT ( factures_propres[client] )
+
+    MEASURE factures_propres[Encours TTC] =
+        CALCULATE ( [CA TTC], factures_propres[statut] <> "payée" )
+
+    MEASURE factures_propres[Montant en retard TTC] =
+        CALCULATE ( [CA TTC], factures_propres[est_en_retard] = 1 )
+
+    MEASURE factures_propres[Nb factures en retard] =
+        CALCULATE ( [Nb factures], factures_propres[est_en_retard] = 1 )
+
+    MEASURE factures_propres[Part encours en retard] =
+        DIVIDE ( [Montant en retard TTC], [Encours TTC] )
+
+    MEASURE factures_propres[Retard plus de 90 j TTC] =
+        CALCULATE ( [CA TTC], factures_propres[tranche_retard] = "> 90 j" )
+
+    MEASURE factures_propres[Délai moyen paiement (j)] =
+        AVERAGEX (
+            FILTER ( factures_propres, NOT ISBLANK ( factures_propres[date_paiement] ) ),
+            DATEDIFF ( factures_propres[date_facture], factures_propres[date_paiement], DAY )
+        )
+
+    MEASURE factures_propres[Taux payées à l'heure] =
+        VAR Payees =
+            CALCULATE ( [Nb factures], NOT ISBLANK ( factures_propres[date_paiement] ) )
+        VAR AlHeure =
+            CALCULATE (
+                [Nb factures],
+                NOT ISBLANK ( factures_propres[date_paiement] ),
+                factures_propres[jours_retard] = 0
+            )
+        RETURN
+            DIVIDE ( AlHeure, Payees )
+
+    MEASURE factures_propres[CA HT mois précédent] =
+        CALCULATE ( [CA HT], DATEADD ( Calendrier[Date], -1, MONTH ) )
+
+    MEASURE factures_propres[Évolution CA vs mois précédent] =
+        DIVIDE ( [CA HT] - [CA HT mois précédent], [CA HT mois précédent] )
+
+    MEASURE factures_propres[CA HT cumul annuel] =
+        TOTALYTD ( [CA HT], Calendrier[Date] )
+
+// Contrôle rapide : doit afficher le CA HT total (même valeur que scripts/controle_powerbi.py)
+EVALUATE
+ROW ( "CA HT", [CA HT], "Nb factures", [Nb factures], "Nb clients", [Nb clients] )
