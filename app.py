@@ -264,7 +264,7 @@ with onglets[2]:
     with g2:
         st.subheader("Clients à relancer en priorité")
         st.caption("Les 10 clients qui doivent le plus d'argent en retard.")
-        relance = kpis["clients_a_relancer"]
+        relance = kpis["clients_a_relancer"].round({"montant_du_ttc": 0})
         st.dataframe(
             relance, hide_index=True, width="stretch", height=380,
             column_config={

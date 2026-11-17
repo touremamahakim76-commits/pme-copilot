@@ -24,9 +24,13 @@ Résultat : personne ne sait vraiment combien d'argent est dû, ni par qui.
 
 1. On charge un export de **2 030 lignes** volontairement sales.
 2. PME Copilot les nettoie en moins d'une seconde : **1 861 lignes propres, 130 doublons supprimés, 3 237 dates et 1 212 montants corrigés, 131 écritures de clients ramenées à 30 clients.**
-3. Le tableau de bord affiche alors **8,36 M€ de CA HT**, **149 factures en retard (826 k€ TTC à relancer)** et **52 jours de délai moyen de paiement**. Le fichier propre est prêt pour Power BI.
+3. Le tableau de bord affiche alors **8,36 M€ de CA HT**, **1,28 M€ d'encours**, **149 factures en retard (826 k€ TTC à relancer, dont 274 k€ depuis plus de 90 jours)** et seulement **43 % de factures payées à l'heure**. Le fichier propre est prêt pour Power BI.
 
-![Tableau de bord](docs/capture_graphiques.png)
+![Vue d'ensemble](docs/capture_vue_ensemble.png)
+
+Les filtres (période, clients, statuts) recalculent tout. L'onglet **Retards** montre la balance âgée et les clients à relancer en priorité :
+
+![Balance âgée et clients à relancer](docs/capture_retards.png)
 
 > 📸 *Emplacement réservé : remplacez ces captures par une capture ou un GIF de votre propre démo.*
 
@@ -42,7 +46,7 @@ python -m venv .venv
 pip install -r requirements.txt
 
 streamlit run app.py               # interface : http://localhost:8501  (démo directe : /?demo=1)
-pytest                             # 39 tests
+pytest                             # 53 tests
 ```
 
 Commandes utiles :
@@ -50,7 +54,18 @@ Commandes utiles :
 ```bash
 python scripts/generate_demo_data.py   # régénère data/factures_btp_demo.csv (fichier sale)
 python -m src.export                   # régénère data/factures_propres.csv (fichier pour Power BI)
+python scripts/controle_powerbi.py     # valeurs que Power BI doit afficher (réconciliation)
 ```
+
+## Le tableau de bord Streamlit
+
+| Onglet | Contenu |
+|---|---|
+| 🧹 Nettoyage | Rapport avant / après, chiffre clé, noms de clients regroupés |
+| 📈 Vue d'ensemble | CA HT, encours TTC, factures en retard, délai de paiement, % payées à l'heure, CA par mois, statuts |
+| ⏰ Retards | Balance âgée (non échue, 1-30, 31-60, 61-90, > 90 jours), clients à relancer, liste des factures en retard |
+| 👥 Clients | Top 10, fiche triable par client (CA, encours, délai, ponctualité) |
+| 📄 Données & export | Téléchargement du fichier complet ou de la sélection filtrée |
 
 ## Ce que fait le nettoyage
 
@@ -76,15 +91,17 @@ pme-copilot/
 ├── app.py                       # interface Streamlit (affichage uniquement)
 ├── src/
 │   ├── cleaning.py              # nettoyage : clean_invoices(df) -> (df, rapport)
-│   ├── kpis.py                  # indicateurs + colonnes Power BI
+│   ├── kpis.py                  # indicateurs, filtres, balance âgée + colonnes Power BI
 │   └── export.py                # export CSV au format Power BI français
+├── powerbi/                     # thème, table calendrier, mesures DAX (+ rapport .pbix)
 ├── scripts/
-│   └── generate_demo_data.py    # génère les fausses factures sales
+│   ├── generate_demo_data.py    # génère les fausses factures sales
+│   └── controle_powerbi.py      # valeurs attendues dans Power BI
 ├── data/
 │   ├── factures_btp_demo.csv    # données de démo (sales, fictives)
 │   └── factures_propres.csv     # données nettoyées, prêtes pour Power BI
 ├── tests/                       # tests pytest
-├── docs/                        # captures et plan de la vidéo
+├── docs/                        # captures, guide Power BI, plans des vidéos
 ├── .streamlit/config.toml       # thème (bleu marine, fond clair)
 └── requirements.txt
 ```
@@ -96,7 +113,7 @@ pme-copilot/
 | # | Brique | État |
 |---|---|---|
 | 1 | Import + nettoyage automatique + premier tableau de bord | ✅ Terminée |
-| 2 | Tableau de bord complet : Streamlit + Power BI Desktop (`.pbix`) | ⏳ Prochaine |
+| 2 | Tableau de bord complet : Streamlit + Power BI Desktop (`.pbix`) | 🚧 Streamlit ✅ · Power BI en cours |
 | 3 | Machine learning : prédiction des retards de paiement + prévision de trésorerie (évaluation V1/V2, 30 cas de référence) | 🔜 |
 | 4 | Assistant IA : explique les résultats en français, sans jamais calculer lui-même (LLM, RAG) | 🔜 |
 | 5 | Automatisation : relances par email, rapport hebdomadaire, alertes Telegram | 🔜 |
@@ -105,14 +122,21 @@ pme-copilot/
 
 ## Power BI (brique 2)
 
-`data/factures_propres.csv` est déjà au format Power BI français : séparateur `;`, virgule décimale, UTF-8, dates `AAAA-MM-JJ`.
+`data/factures_propres.csv` est déjà au format Power BI français : séparateur `;`, virgule décimale, UTF-8, dates `AAAA-MM-JJ`. Il contient les colonnes calculées en Python : `annee`, `mois`, `montant_ttc`, `jours_retard`, `est_en_retard`, `tranche_retard`.
 
 1. Dans Power BI Desktop : **Accueil → Obtenir les données → Texte/CSV**, puis choisir `data/factures_propres.csv`.
 2. Vérifier l'aperçu : **Origine du fichier** = `65001 : Unicode (UTF-8)` et **Délimiteur** = `Point-virgule`.
-3. Cliquer sur **Transformer les données** et vérifier les types : dates en *Date*, montants en *Nombre décimal*, `est_en_retard` en *Nombre entier*.
-4. Si les montants s'affichent mal : **Fichier → Options → Paramètres régionaux** = *Français (France)*.
-5. Cliquer sur **Fermer et appliquer**. Les colonnes `annee`, `mois`, `jours_retard`, `est_en_retard` et `montant_ttc` sont prêtes pour les visuels.
+3. Ajouter la table `Calendrier` ([`powerbi/calendrier.dax`](powerbi/calendrier.dax)) et la relier à `date_facture`.
+4. Créer les 14 mesures de [`powerbi/mesures.dax`](powerbi/mesures.dax) et appliquer le thème [`powerbi/theme_pme_copilot.json`](powerbi/theme_pme_copilot.json).
+5. Comparer les cartes avec `python scripts/controle_powerbi.py` : **Power BI et Python doivent afficher les mêmes chiffres.**
+
+Guide complet, avec la construction des 3 pages (Synthèse, Retards, Clients) : [`docs/POWERBI.md`](docs/POWERBI.md).
+
+<!-- Capture du rapport Power BI : enregistrer docs/capture_powerbi.png puis décommenter la ligne suivante -->
+<!-- ![Rapport Power BI](docs/capture_powerbi.png) -->
+
+**Pourquoi Python calcule et Power BI affiche ?** Une seule source de vérité : la règle « en retard » ou la tranche « > 90 j » est écrite une seule fois, testée, puis réutilisée partout.
 
 ## Stack
 
-Python 3.11+ · pandas · Streamlit · Plotly · pytest. Outils gratuits uniquement : aucune clé API, aucune donnée réelle.
+Python 3.11+ · pandas · Streamlit · Plotly · pytest · Power BI Desktop (DAX). Outils gratuits uniquement : aucune clé API, aucune donnée réelle.
