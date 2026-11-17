@@ -132,6 +132,30 @@ def importance_variables(v2: ModeleV2) -> pd.DataFrame:
               .sort_values("abs", ascending=False).drop(columns="abs").reset_index(drop=True))
 
 
+def niveau_risque(p: float) -> str:
+    if p >= 0.7:
+        return "🔴 Élevé"
+    if p >= 0.4:
+        return "🟠 Moyen"
+    return "🟢 Faible"
+
+
+def risques_a_venir(ds: pd.DataFrame) -> pd.DataFrame:
+    """Factures pas encore échues : risque de retard selon la règle retenue (V1),
+    avec une explication en une phrase. Triées du plus risqué au moins risqué."""
+    a_venir = ds[ds[CIBLE].isna() & (ds["statut"] != "payée")].copy()
+    a_venir["risque"] = proba_v1(a_venir)
+    a_venir["niveau"] = a_venir["risque"].map(niveau_risque)
+    a_venir["montant_ttc"] = (a_venir["montant_ht"] * (1 + a_venir["tva"] / 100)).round(2)
+    nb = a_venir["hist_nb_factures"].astype(int)
+    a_venir["pourquoi"] = np.where(
+        nb == 0, "Nouveau client : pas d'historique, risque neutre",
+        "En retard sur " + (a_venir["risque"] * 100).round().astype(int).astype(str)
+        + " % de ses " + nb.astype(str) + " factures passées")
+    colonnes = ["numero_facture", "client", "date_echeance", "montant_ttc", "risque", "niveau", "pourquoi"]
+    return a_venir.sort_values(["risque", "montant_ttc"], ascending=False)[colonnes].reset_index(drop=True)
+
+
 def evaluer_cas_reference(ds: pd.DataFrame, cas: pd.DataFrame, v2: ModeleV2) -> pd.DataFrame:
     """Applique V1 et V2 aux cas de référence. Une ligne par cas, avec juste / faux."""
     lignes = ds.set_index("numero_facture").loc[cas["numero_facture"]].reset_index()

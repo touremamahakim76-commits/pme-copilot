@@ -177,7 +177,8 @@ def backtest(df: pd.DataFrame, dates=None, horizon: int = HORIZON) -> pd.DataFra
                 "erreur_12s": abs(prevu.sum() - reel.sum()) / max(reel.sum(), 1),
                 "erreur_hebdo": float(np.abs(prevu - reel).mean()),
             })
-    return pd.DataFrame(lignes)
+    colonnes = ["date_reference", "methode", "reel_12s", "prevu_12s", "erreur_4s", "erreur_12s", "erreur_hebdo"]
+    return pd.DataFrame(lignes, columns=colonnes)          # vide si l'historique est trop court
 
 
 def resume_backtest(bt: pd.DataFrame) -> pd.DataFrame:

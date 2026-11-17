@@ -12,7 +12,10 @@ import streamlit as st
 
 from src.cleaning import clean_invoices, load_invoices, normaliser_numero, resume_rapport
 from src.export import FICHIER_DEMO, FICHIER_PROPRE, to_powerbi_csv
+from src.features import construire_dataset, date_arrete
+from src.forecast import backtest, factures_ouvertes, prevoir, resume_backtest
 from src.kpis import STATUTS_ORDRE, add_columns, compute_kpis, filtrer
+from src.model import risques_a_venir
 
 MARINE = "#1f3a5f"
 MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin",
@@ -96,6 +99,21 @@ def traiter(contenu: bytes, nom_fichier: str, date_ref: str):
     return brut, enrichi, rapport
 
 
+@st.cache_data(show_spinner="Calcul des prédictions…")
+def predire(contenu: bytes, nom_fichier: str, date_ref: str) -> dict:
+    """Risque de retard des factures à venir + prévision de trésorerie + fiabilité (backtest)."""
+    _, df, _ = traiter(contenu, nom_fichier, date_ref)
+    ref = date_arrete(df)
+    return {
+        "ref": ref,
+        "risques": risques_a_venir(construire_dataset(df, ref)),
+        "tresorerie": prevoir(df, ref, "V2"),
+        "selon_echeances": prevoir(df, ref, "V0")["montant_ttc"].sum(),
+        "encours": factures_ouvertes(df, ref)["montant_ttc"].sum(),
+        "backtest": backtest(df),
+    }
+
+
 # ---------- En-tête et chargement ----------
 
 st.title("📊 PME Copilot")
@@ -159,7 +177,8 @@ kpis = compute_kpis(vue)
 
 # ---------- Onglets ----------
 
-onglets = st.tabs(["🧹 Nettoyage", "📈 Vue d'ensemble", "⏰ Retards", "👥 Clients", "📄 Données & export"])
+onglets = st.tabs(["🧹 Nettoyage", "📈 Vue d'ensemble", "⏰ Retards", "👥 Clients", "🔮 Prédictions",
+                   "📄 Données & export"])
 
 # ----- 1. Rapport de nettoyage -----
 with onglets[0]:
@@ -313,8 +332,81 @@ with onglets[3]:
                 "Payées à l'heure", format="percent", min_value=0, max_value=1),
         })
 
-# ----- 5. Données & export -----
+# ----- 5. Prédictions -----
 with onglets[4]:
+    pred = predire(contenu, nom, date_ref)
+    st.caption(f"📅 Situation au **{pred['ref']:%d/%m/%Y}** (dernière date connue du fichier). "
+               "Calculé sur toutes les factures : les filtres de gauche ne s'appliquent pas ici.")
+
+    # --- Trésorerie ---
+    st.subheader("💶 Encaissements attendus sur 12 semaines")
+    treso = pred["tresorerie"]
+    attendu_4, attendu_12 = treso["montant_ttc"].head(4).sum(), treso["montant_ttc"].sum()
+    neutre = dict(delta_color="off", delta_arrow="off")
+    t1, t2, t3 = st.columns(3)
+    t1.metric("Attendu sous 4 semaines", euros_court(attendu_4), "TTC", **neutre, help=euros(attendu_4))
+    t2.metric("Attendu sous 12 semaines", euros_court(attendu_12),
+              f"sur {euros_court(pred['encours'])} d'encours", **neutre, help=euros(attendu_12))
+    ecart = pred["selon_echeances"] - attendu_12
+    t3.metric("Écart avec les échéances", euros_court(ecart), "que les échéances promettent en trop",
+              delta_color="off", delta_arrow="off",
+              help="Si on croyait les dates d'échéance, on attendrait ce montant en plus sur 12 semaines. "
+                   "C'est surtout l'argent des litiges et des gros retards.")
+
+    treso = treso.assign(libelle=treso["debut"].dt.strftime("%d/%m"),
+                         periode=treso["debut"].dt.strftime("%d/%m") + " au " + treso["fin"].dt.strftime("%d/%m"))
+    fig = px.bar(treso, x="libelle", y="montant_ttc", custom_data=["periode", "semaine"])
+    fig.update_traces(marker_color=MARINE,
+                      hovertemplate="Semaine %{customdata[1]} · du %{customdata[0]}"
+                                    "<br>%{y:,.0f} € TTC attendus<extra></extra>")
+    fig.update_yaxes(ticksuffix=" €")
+    st.caption("Chaque barre = 7 jours, à partir de la date indiquée. Montants TTC.")
+    st.plotly_chart(style_graphique(fig, 320), width="stretch")
+
+    bt = pred["backtest"]
+    with st.expander("🧪 Est-ce fiable ? Test sur le passé"):
+        if bt.empty:
+            st.info("Pas assez d'historique dans ce fichier pour tester la prévision (il faut ~9 mois).")
+        else:
+            resume = resume_backtest(bt).reset_index()
+            st.markdown(f"On s'est replacé à **{bt['date_reference'].nunique()} dates passées**, on a prévu les "
+                        "12 semaines suivantes avec ce qu'on savait ce jour-là, puis comparé au réel. "
+                        "La méthode affichée est la **V2 probabiliste** : elle regarde comment chaque client "
+                        "a payé ses factures passées qui avaient déjà le même retard.")
+            st.dataframe(resume, hide_index=True, width="stretch", column_config={
+                "methode": "Méthode",
+                "erreur_4s": st.column_config.NumberColumn("Erreur sur 4 semaines", format="percent"),
+                "erreur_12s": st.column_config.NumberColumn("Erreur sur 12 semaines", format="percent"),
+                "erreur_hebdo": colonne_euros("Erreur moyenne par semaine"),
+            })
+
+    # --- Risque de retard ---
+    st.subheader("⚠️ Factures pas encore échues : risque de retard")
+    risques = pred["risques"]
+    if clients:
+        risques = risques[risques["client"].isin(clients)]
+    eleve = risques[risques["niveau"].str.contains("Élevé")]
+    p1, p2, p3 = st.columns(3)
+    p1.metric("Factures à venir", nombre(len(risques)), f"{euros_court(risques['montant_ttc'].sum())} TTC", **neutre)
+    p2.metric("Risque élevé", nombre(len(eleve)), f"{euros_court(eleve['montant_ttc'].sum())} TTC",
+              delta_color="inverse", delta_arrow="off", help="Probabilité de retard ≥ 70 %")
+    p3.metric("Part à risque élevé", pourcent(eleve["montant_ttc"].sum() / max(risques["montant_ttc"].sum(), 1)),
+              "du montant à venir", **neutre)
+    st.caption("Risque = règle métier V1 (part des factures passées du client payées en retard). "
+               "Le modèle V2 a été testé et ne fait pas mieux : on garde la règle la plus simple. "
+               "Idée : relancer dès maintenant les factures à risque élevé, avant l'échéance.")
+    st.dataframe(risques, hide_index=True, width="stretch", height=380, column_config={
+        "numero_facture": "Facture",
+        "client": "Client",
+        "date_echeance": st.column_config.DateColumn("Échéance", format="DD/MM/YYYY"),
+        "montant_ttc": colonne_euros("Montant TTC"),
+        "risque": st.column_config.ProgressColumn("Risque de retard", format="percent", min_value=0, max_value=1),
+        "niveau": "Niveau",
+        "pourquoi": "Pourquoi",
+    })
+
+# ----- 6. Données & export -----
+with onglets[5]:
     st.markdown("CSV au format **Power BI français** : séparateur `;`, virgule décimale, UTF-8. "
                 "Colonnes ajoutées : `annee`, `mois`, `montant_ttc`, `jours_retard`, `est_en_retard`.")
     b1, b2 = st.columns(2)

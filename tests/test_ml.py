@@ -138,3 +138,15 @@ def test_cas_de_reference(demo):
     assert evidents["juste_v2"].all(), "La V2 doit réussir les 20 cas évidents"
     assert evidents["juste_v1"].all()
     assert res["juste_v2"].sum() >= 26                                  # garde-fou : pas de régression
+
+
+# ---------- Factures à venir (onglet Prédictions) ----------
+
+def test_risques_a_venir_seulement_les_factures_pas_echues(demo):
+    from src.model import risques_a_venir
+    df, ds = demo
+    r = risques_a_venir(ds)
+    ech = df.set_index("numero_facture").loc[r["numero_facture"], "date_echeance"]
+    assert (ech >= date_arrete(df)).all()                       # aucune facture déjà échue
+    assert r["risque"].between(0, 1).all() and r["risque"].is_monotonic_decreasing
+    assert r["pourquoi"].str.len().gt(0).all()
