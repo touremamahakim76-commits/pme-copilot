@@ -19,8 +19,9 @@ MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin",
                "juil.", "août", "sept.", "oct.", "nov.", "déc."]
 COULEURS_STATUT = {"payée": "#0ca30c", "en attente": "#fab219", "en retard": "#d03b3b"}
 # Balance âgée : gris pour "pas encore échue", puis du rouge clair au rouge foncé
-COULEURS_TRANCHE = {"Non échue": "#9aa7b8", "1-30 j": "#f2b8b5", "31-60 j": "#e57873",
-                    "61-90 j": "#c73a3a", "> 90 j": "#7f1d1d"}
+# (rampe vérifiée : clarté décroissante, écarts visibles, contraste >= 2:1 sur fond blanc)
+COULEURS_TRANCHE = {"Non échue": "#9aa7b8", "1-30 j": "#e48a85", "31-60 j": "#d35650",
+                    "61-90 j": "#ad2e2e", "> 90 j": "#701818"}
 DATES = ["date_facture", "date_echeance", "date_paiement"]
 
 st.set_page_config(page_title="PME Copilot", page_icon="📊", layout="wide")
