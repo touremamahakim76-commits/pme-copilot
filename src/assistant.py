@@ -22,6 +22,8 @@ from src.features import construire_dataset, date_arrete
 from src.forecast import factures_ouvertes, prevoir
 from src.kpis import compute_kpis
 from src.model import risques_a_venir
+from src.rag import SEUIL as SEUIL_RAG
+from src.rag import BaseDocumentaire, Passage, est_question_explication
 
 
 # ---------- Format français ----------
@@ -76,6 +78,7 @@ class Reponse:
     faits: list[str] = field(default_factory=list)   # chiffres calculés par src/ : la seule vérité
     tableau: pd.DataFrame | None = None
     client: str | None = None
+    passages: list[Passage] = field(default_factory=list)   # extraits de la documentation (RAG)
 
 
 # ---------- 1. Comprendre la question ----------
@@ -357,3 +360,43 @@ def repondre_faits(question: str, ctx: Contexte) -> Reponse:
     if intention == "aide":
         return Reponse("aide", AIDE)
     return Reponse("inconnue", "Je n'ai pas compris la question. " + AIDE)
+
+
+# ---------- 3. Ajouter l'explication tirée de la documentation (RAG) ----------
+
+def extrait(texte: str, max_car: int = 400) -> str:
+    """Les premières phrases d'un passage, sans la mise en forme Markdown."""
+    propre = re.sub(r"[*`>#|]", "", texte)
+    propre = re.sub(r"\s+", " ", propre).strip()
+    phrases = re.split(r"(?<=[.!?])\s+", propre)
+    sortie = ""
+    for p in phrases:
+        if len(sortie) + len(p) > max_car and sortie:
+            break
+        sortie += p + " "
+    return sortie.strip()
+
+
+def repondre(question: str, ctx: Contexte, base: BaseDocumentaire | None = None) -> Reponse:
+    """Réponse complète sans IA : les faits (src/) + l'explication (documentation) si on la demande."""
+    r = repondre_faits(question, ctx)
+    if base is None or not (est_question_explication(question) or r.intention == "inconnue"):
+        return r
+    requete = question
+    if r.client:                               # le nom du client brouille la recherche (« BTP »…)
+        for mot in re.findall(r"\w+", r.client):
+            requete = re.sub(rf"\b{re.escape(mot)}\b", " ", requete, flags=re.IGNORECASE)
+    # Question sur un client : les chiffres répondent déjà, on n'ajoute un passage que s'il est très pertinent
+    trouves = base.chercher(requete, seuil=0.25 if r.client else SEUIL_RAG)
+    if not trouves:
+        return r
+    r.passages = [p for p, _ in trouves]
+    premier = r.passages[0]
+    explication = f"📖 **{premier.titre}** : {extrait(premier.texte)}"
+    if r.intention in ("inconnue", "aide"):
+        r.intention, r.texte = "explication", explication
+    elif r.client is None:                     # question générale : d'abord l'explication, puis les chiffres
+        r.texte = f"{explication}\n\n**Chez vous :** {r.texte}"
+    else:
+        r.texte += "\n\n" + explication
+    return r
