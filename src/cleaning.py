@@ -306,7 +306,9 @@ def clean_invoices(df: pd.DataFrame, date_reference=None) -> tuple[pd.DataFrame,
         manquants["tva"] = f"{nb} taux absents remplacés par {TVA_PAR_DEFAUT:g} %"
 
     # --- Règle 5 : noms de clients unifiés, "Client inconnu" si vide ---
-    propre["client"], correspondance = unifier_clients(brut["client"].replace("", None))
+    # Un nom vide ou fait uniquement d'espaces compte comme manquant
+    clients = brut["client"].astype(object).where(~brut["client"].map(est_vide), None)
+    propre["client"], correspondance = unifier_clients(clients)
     nb_variantes = len({re.sub(r"\s+", " ", str(v).strip()) for v in correspondance})
     nb_clients = len(set(correspondance.values()))
     nb = int(propre["client"].isna().sum())
