@@ -1,0 +1,11 @@
+# Thème sobre : bleu marine sur fond clair
+[theme]
+base = "light"
+primaryColor = "#1f3a5f"
+backgroundColor = "#f7f8fa"
+secondaryBackgroundColor = "#e9edf3"
+textColor = "#1b2432"
+font = "sans serif"
+
+[browser]
+gatherUsageStats = false
