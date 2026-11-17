@@ -1,10 +1,14 @@
 """Tests des indicateurs et de l'export Power BI."""
 
 import pandas as pd
+import pytest
 
 from src.cleaning import clean_invoices
 from src.export import to_powerbi_csv
-from src.kpis import add_columns, compute_kpis
+from src.kpis import (
+    TRANCHES_RETARD, add_columns, balance_agee, clients_a_relancer, compute_kpis, encours,
+    filtrer, taux_paiement_a_l_heure, tranche_retard,
+)
 
 DATE_REF = "2026-01-15"
 COLONNES = ["numero_facture", "client", "date_facture", "date_echeance",
@@ -46,3 +50,49 @@ def test_export_csv_format_francais():
     assert entete.startswith("numero_facture;client;date_facture")
     assert "2025-11-01" in premiere          # dates ISO
     assert ";1000,0;" in premiere            # virgule décimale
+
+
+# ---------- Brique 2 : filtres, encours, balance âgée ----------
+
+def test_filtre_par_periode_client_et_statut():
+    df = petit_jeu()
+    assert len(filtrer(df, debut="2025-12-01")) == 1                    # seule F3
+    assert len(filtrer(df, fin="2025-11-30")) == 2                      # F1 et F2
+    assert set(filtrer(df, clients=["B"])["numero_facture"]) == {"F2", "F3"}
+    assert len(filtrer(df, statuts=["en retard"])) == 1
+    assert len(filtrer(df, clients=[])) == 3                            # liste vide = pas de filtre
+
+
+def test_encours_et_taux_a_l_heure():
+    df = petit_jeu()
+    assert encours(df) == 2400.0                       # seule F3 n'est pas payée
+    assert taux_paiement_a_l_heure(df) == 0.5          # F1 à l'heure, F2 en retard
+
+
+@pytest.mark.parametrize("jours, attendu", [
+    (0, "Non échue"), (1, "1-30 j"), (30, "1-30 j"), (31, "31-60 j"),
+    (90, "61-90 j"), (91, "> 90 j"), (None, "Non échue"),
+])
+def test_tranches_de_retard(jours, attendu):
+    assert tranche_retard(jours) == attendu
+
+
+def test_balance_agee_toutes_les_tranches_et_seulement_les_impayes():
+    balance = balance_agee(petit_jeu())
+    assert balance["tranche"].tolist() == TRANCHES_RETARD
+    assert balance["nb_factures"].sum() == 1           # les factures payées sont exclues
+    assert balance.set_index("tranche").loc["31-60 j", "montant_ttc"] == 2400.0   # 45 jours
+
+
+def test_clients_a_relancer():
+    top = clients_a_relancer(petit_jeu())
+    assert top.iloc[0].to_dict() == {"client": "B", "montant_du_ttc": 2400.0, "nb_factures": 1,
+                                     "retard_max_jours": 45, "retard_moyen_jours": 45}
+
+
+def test_kpis_sur_selection_vide_ne_plantent_pas():
+    k = compute_kpis(filtrer(petit_jeu(), clients=["inconnu"]))
+    assert k["ca_total"] == 0
+    assert k["taux_a_l_heure"] is None
+    assert k["balance_agee"]["nb_factures"].sum() == 0
+    assert k["clients_a_relancer"].empty
