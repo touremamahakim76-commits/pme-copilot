@@ -38,3 +38,12 @@ def test_l_assistant_repond_sans_ia(app_sans_ia):
         app_sans_ia.chat_input[0].set_value("Combien me doit Dupont BTP ?").run()
     assert not app_sans_ia.exception
     assert any("104 426 €" in m.value for m in app_sans_ia.markdown)
+
+
+def test_onglet_gain(app_sans_ia):
+    labels = {m.label: m.value.replace(" ", " ") for m in app_sans_ia.metric}   # espaces fines -> espaces
+    assert labels["Temps gagné"] == "14,9 h/mois"                  # 20 h/mois par défaut (voir test_gain.py)
+    assert labels["Économie sur le temps"] == "6 258 €"
+    app_sans_ia.number_input[0].set_value(40.0).run()               # on double les heures
+    labels = {m.label: m.value.replace(" ", " ") for m in app_sans_ia.metric}   # espaces fines -> espaces
+    assert labels["Temps gagné"] == "29,8 h/mois" and not app_sans_ia.exception

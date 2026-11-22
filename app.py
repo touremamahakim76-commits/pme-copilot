@@ -13,6 +13,7 @@ import streamlit as st
 from src.cleaning import clean_invoices, load_invoices, normaliser_numero, resume_rapport
 from src.export import FICHIER_DEMO, FICHIER_PROPRE, to_powerbi_csv
 from src.features import construire_dataset, date_arrete
+from src.gain import TACHES, Hypotheses, calculer_gain
 from src.forecast import backtest, factures_ouvertes, prevoir, resume_backtest
 from src.kpis import STATUTS_ORDRE, add_columns, compute_kpis, filtrer
 from src.assistant import preparer_contexte, repondre, repondre_avec_ia
@@ -193,7 +194,7 @@ kpis = compute_kpis(vue)
 # ---------- Onglets ----------
 
 onglets = st.tabs(["🧹 Nettoyage", "📈 Vue d'ensemble", "⏰ Retards", "👥 Clients", "🔮 Prédictions",
-                   "💬 Assistant", "📄 Données & export"])
+                   "💬 Assistant", "💶 Gain", "📄 Données & export"])
 
 # ----- 1. Rapport de nettoyage -----
 with onglets[0]:
@@ -471,8 +472,62 @@ with onglets[5]:
         st.session_state["discussion"] = []
         st.rerun()
 
-# ----- 7. Données & export -----
+# ----- 7. Calculateur de gain -----
 with onglets[6]:
+    st.subheader("💶 Combien PME Copilot vous fait gagner ?")
+    st.caption("Estimation, pas une promesse : toutes les hypothèses sont modifiables ci-dessous.")
+    e1, e2 = st.columns(2)
+    heures = e1.number_input("Heures par mois passées sur les factures", min_value=0.0, max_value=500.0,
+                             value=20.0, step=1.0, help="Saisie, nettoyage du fichier, relances, tableaux, prévisions")
+    cout = e2.number_input("Coût horaire chargé (€/h)", min_value=0.0, max_value=300.0, value=35.0, step=1.0,
+                           help="Salaire + charges, ramené à l'heure (≈ 35 € pour un assistant comptable)")
+
+    hyp = Hypotheses()
+    with st.expander("⚙️ Hypothèses (modifiables)"):
+        st.markdown("**Répartition de votre temps** (ramenée automatiquement à 100 %)")
+        cols_rep = st.columns(2)
+        for i, (cle, libelle) in enumerate(TACHES.items()):
+            hyp.repartition[cle] = cols_rep[i % 2].slider(
+                libelle, 0, 100, int(hyp.repartition[cle] * 100), 5, format="%d %%", key=f"rep_{cle}") / 100
+        st.markdown("**Part de chaque tâche faite par l'outil**")
+        cols_auto = st.columns(2)
+        for i, (cle, libelle) in enumerate(TACHES.items()):
+            hyp.automatisation[cle] = cols_auto[i % 2].slider(
+                libelle, 0, 100, int(hyp.automatisation[cle] * 100), 5, format="%d %%", key=f"auto_{cle}") / 100
+        st.markdown("**Gain de trésorerie** (relancer plus tôt = moins d'argent à financer)")
+        t1, t2 = st.columns(2)
+        hyp.baisse_retards = t1.slider("Baisse des retards grâce aux relances", 0, 50,
+                                       int(hyp.baisse_retards * 100), 1, format="%d %%") / 100
+        hyp.taux_financement = t2.slider("Coût annuel de l'argent qui manque", 0.0, 15.0,
+                                         hyp.taux_financement * 100, 0.5, format="%.1f %%",
+                                         help="Découvert bancaire, affacturage…") / 100
+
+    if sum(hyp.repartition.values()) == 0:
+        st.warning("La répartition du temps est à 0 % partout : impossible de calculer.")
+    else:
+        g = calculer_gain(heures, cout, hyp, montant_en_retard=kpis["en_retard"]["montant_ttc"])
+        m1, m2, m3 = st.columns(3)
+        m1.metric("Temps gagné", f"{nombre(g['heures_mois'], 1)} h/mois",
+                  f"{nombre(g['jours_an'], 1)} jours par an", **neutre)
+        m2.metric("Économie sur le temps", euros_court(g["euros_an"]), "par an", **neutre,
+                  help=f"{nombre(g['heures_an'], 1)} h × {nombre(cout)} €/h")
+        m3.metric("Gain de trésorerie", euros_court(g["gain_tresorerie_an"]), "par an (estimation prudente)",
+                  **neutre, help=f"{euros(kpis['en_retard']['montant_ttc'])} en retard × "
+                                 f"{pourcent(hyp.baisse_retards)} × {nombre(hyp.taux_financement * 100, 1)} %")
+        st.markdown(f'<div class="chiffre-cle">≈ <b>{euros(g["total_an"])} par an</b> : '
+                    f'{nombre(g["heures_mois"], 1)} h libérées chaque mois '
+                    f'({pourcent(g["part_du_temps"])} du temps passé sur les factures).</div>',
+                    unsafe_allow_html=True)
+        st.dataframe(g["detail"], hide_index=True, width="stretch", column_config={
+            "tache": "Tâche",
+            "heures_avant": st.column_config.NumberColumn("Heures / mois", format="%.1f h"),
+            "part_automatisee": st.column_config.ProgressColumn("Faite par l'outil", format="percent",
+                                                                min_value=0, max_value=1),
+            "heures_economisees": st.column_config.NumberColumn("Heures gagnées", format="%.1f h"),
+        })
+
+# ----- 8. Données & export -----
+with onglets[7]:
     st.markdown("CSV au format **Power BI français** : séparateur `;`, virgule décimale, UTF-8. "
                 "Colonnes ajoutées : `annee`, `mois`, `montant_ttc`, `jours_retard`, `est_en_retard`.")
     b1, b2 = st.columns(2)
