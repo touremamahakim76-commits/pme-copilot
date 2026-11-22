@@ -33,6 +33,8 @@ CSS = """
 html, body, .stMarkdown, .stMarkdown p, li, label, input, textarea, [data-testid="stCaptionContainer"] { font-family: __TEXTE__; }
 [data-testid="stIconMaterial"] { font-family: "Material Symbols Rounded" !important; }
 .stApp { background: __BETON__; }
+/* L'iframe invisible qui règle la langue ne doit pas laisser de trou */
+.element-container:has(> iframe[height="0"]), [data-testid="stElementContainer"]:has(iframe[height="0"]) { display: none; }
 h1, h2, h3, h4 { font-family: __TITRE__ !important; color: __ENCRE__ !important; letter-spacing: .01em; }
 .block-container { padding-top: 3.4rem; max-width: 1280px; }
 
@@ -145,6 +147,22 @@ for cle, valeur in {"__TEXTE__": POLICE_TEXTE, "__TITRE__": POLICE_TITRE, "__BET
                     "__JAUNE__": JAUNE, "__OCRE__": OCRE, "__BORDURE__": BORDURE, "__ROUGE__": ROUGE,
                     "__VERT__": VERT}.items():
     CSS = CSS.replace(cle, valeur)
+
+
+# Streamlit déclare ses pages en anglais (lang="en"). Le navigateur voit du français et propose
+# de « traduire » la page : le traducteur modifie la page en cachette, et Streamlit plante au
+# rafraîchissement suivant (erreur « removeChild »). On déclare donc la page en français
+# et on interdit la traduction automatique.
+SCRIPT_LANGUE = """<script>
+const d = window.parent.document;
+d.documentElement.lang = "fr";
+d.documentElement.setAttribute("translate", "no");
+d.documentElement.classList.add("notranslate");
+d.body && d.body.setAttribute("translate", "no");
+if (!d.querySelector('meta[name="google"]')) {
+  const m = d.createElement("meta"); m.name = "google"; m.content = "notranslate"; d.head.appendChild(m);
+}
+</script>"""
 
 
 # ---------- Composants ----------

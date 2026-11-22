@@ -11,6 +11,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+import streamlit.components.v1 as components
 
 from interface import composants as ui
 from src.assistant import preparer_contexte, repondre, repondre_avec_ia
@@ -38,6 +39,7 @@ DATES = ["date_facture", "date_echeance", "date_paiement"]
 
 st.set_page_config(page_title="PME Copilot", page_icon=":material/construction:", layout="wide")
 st.markdown(ui.CSS, unsafe_allow_html=True)
+components.html(ui.SCRIPT_LANGUE, height=0)      # page en français, sans traduction automatique
 
 
 # ---------- Format français ----------
