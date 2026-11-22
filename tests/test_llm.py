@@ -15,13 +15,14 @@ from src.export import FICHIER_DEMO
 from src.kpis import add_columns
 from src.rag import charger_base
 
+DATE = "2026-11-17"
 BASE = "Dupont BTP vous doit 104 426 € TTC, dont 60 009 € déjà en retard."
 
 
 @pytest.fixture(scope="module")
 def ctx():
-    df, rapport = clean_invoices(load_invoices(FICHIER_DEMO))
-    return preparer_contexte(add_columns(df), rapport)
+    df, rapport = clean_invoices(load_invoices(FICHIER_DEMO), DATE)        # date fixe : chiffres stables
+    return preparer_contexte(add_columns(df, DATE), rapport)
 
 
 def faux_modele(reponse):
