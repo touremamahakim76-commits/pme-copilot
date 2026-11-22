@@ -46,6 +46,26 @@ st.markdown(f"""
       padding: 18px 22px; font-size: 1.15rem; line-height: 1.5; margin: 6px 0 16px;
   }}
   button[data-baseweb="tab"] p {{ font-size: 1.05rem; }}
+
+  /* ---- Téléphone (écran étroit, ex. 390 px) ---- */
+  @media (max-width: 640px) {{
+      .block-container {{ padding: 2.5rem 0.8rem 2rem; }}
+      h1 {{ font-size: 1.7rem !important; }}
+      h2, h3 {{ font-size: 1.15rem !important; }}
+      /* Cartes de chiffres : 2 par ligne, plus compactes */
+      [data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]) {{ flex-wrap: wrap; gap: 0.5rem; }}
+      [data-testid="stColumn"]:has([data-testid="stMetric"]) {{
+          flex: 1 1 calc(50% - 0.5rem) !important; min-width: calc(50% - 0.5rem) !important; }}
+      [data-testid="stMetric"] {{ min-height: 0; padding: 8px 10px; border-left-width: 4px; }}
+      [data-testid="stMetricValue"] {{ font-size: 1.35rem; }}
+      [data-testid="stMetricLabel"] p {{ font-size: 0.8rem; }}
+      .chiffre-cle {{ font-size: 1rem; padding: 12px 14px; }}
+      button[data-baseweb="tab"] p {{ font-size: 0.9rem; }}
+      /* Boutons larges et faciles à toucher */
+      .stButton button, .stDownloadButton button {{ width: 100%; min-height: 44px; }}
+      /* Textes secondaires plus courts : on masque les aides longues */
+      .masque-mobile {{ display: none; }}
+  }}
 </style>
 """, unsafe_allow_html=True)
 
@@ -87,6 +107,14 @@ def style_graphique(fig, hauteur=360):
     fig.update_xaxes(showgrid=False, linecolor="#c9d1dc", title=None)
     fig.update_yaxes(gridcolor="#eef1f5", zeroline=False, title=None)
     return fig
+
+
+CONFIG_GRAPHIQUE = {"displayModeBar": False, "scrollZoom": False, "responsive": True}
+
+
+def afficher_graphique(fig, hauteur=360) -> None:
+    """Hauteur fixe, sans légende ni barre d'outils : lisible aussi sur téléphone."""
+    st.plotly_chart(style_graphique(fig, hauteur), width="stretch", config=CONFIG_GRAPHIQUE)
 
 
 def format_dates():
@@ -264,7 +292,7 @@ with onglets[1]:
             fig = px.bar(ca_mois, x="libelle", y="ca_ht")
             fig.update_traces(marker_color=MARINE, hovertemplate="%{x}<br>%{y:,.0f} € HT<extra></extra>")
             fig.update_yaxes(ticksuffix=" €")
-            st.plotly_chart(style_graphique(fig), width="stretch")
+            afficher_graphique(fig)
         with g2:
             st.subheader("Répartition par statut")
             fig = px.bar(kpis["repartition_statut"], x="nb_factures", y="statut", orientation="h",
@@ -273,7 +301,8 @@ with onglets[1]:
             fig.update_traces(hovertemplate="%{y} : %{x} factures<br>%{customdata[0]:,.0f} € HT<extra></extra>",
                               textposition="outside", cliponaxis=False)
             fig.update_yaxes(categoryorder="total ascending")
-            st.plotly_chart(style_graphique(fig), width="stretch")
+            fig.update_xaxes(range=[0, kpis["repartition_statut"]["nb_factures"].max() * 1.2])
+            afficher_graphique(fig)
 
 # ----- 3. Retards -----
 with onglets[2]:
@@ -295,7 +324,7 @@ with onglets[2]:
                      color_discrete_map=COULEURS_TRANCHE, custom_data=["nb_factures"])
         fig.update_traces(hovertemplate="%{x}<br>%{y:,.0f} € TTC · %{customdata[0]} factures<extra></extra>")
         fig.update_yaxes(ticksuffix=" €")
-        st.plotly_chart(style_graphique(fig, 380), width="stretch")
+        afficher_graphique(fig, 380)
     with g2:
         st.subheader("Clients à relancer en priorité")
         st.caption("Les 10 clients qui doivent le plus d'argent en retard.")
@@ -330,7 +359,7 @@ with onglets[3]:
                       hovertemplate="%{y}<br>%{x:,.0f} € HT · %{customdata[0]} factures"
                                     "<br>%{customdata[1]:.1%} du CA<extra></extra>")
     fig.update_xaxes(ticksuffix=" €")
-    st.plotly_chart(style_graphique(fig, 380), width="stretch")
+    afficher_graphique(fig, 380)
 
     st.subheader("Fiche de chaque client")
     st.caption("Cliquez sur un en-tête de colonne pour trier (ex. : « Payées à l'heure » pour voir les mauvais payeurs).")
@@ -377,7 +406,7 @@ with onglets[4]:
                                     "<br>%{y:,.0f} € TTC attendus<extra></extra>")
     fig.update_yaxes(ticksuffix=" €")
     st.caption("Chaque barre = 7 jours, à partir de la date indiquée. Montants TTC.")
-    st.plotly_chart(style_graphique(fig, 320), width="stretch")
+    afficher_graphique(fig, 320)
 
     bt = pred["backtest"]
     with st.expander("🧪 Est-ce fiable ? Test sur le passé"):
