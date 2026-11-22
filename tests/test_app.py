@@ -70,3 +70,9 @@ def test_simulateur_recalcule(app_sans_ia):
     choix = next(m for m in app_sans_ia.multiselect if m.label.startswith("Ces clients paient"))
     choix.set_value(["Bâtir Lyon Est"]).run()
     assert 'aria-label="624 289 €"' in textes(app_sans_ia) and not app_sans_ia.exception
+
+
+def test_messages_de_confidentialite(app_sans_ia):
+    legendes = " ".join(c.value for c in app_sans_ia.caption)
+    assert "Votre fichier est traité le temps de la session et n'est pas conservé." in legendes
+    assert "Pour tester, utilisez des données fictives ou anonymisées." in legendes

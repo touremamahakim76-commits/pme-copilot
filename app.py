@@ -14,6 +14,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from interface import composants as ui
+from interface.confidentialite import empreinte, memo_session, oublier
 from src.assistant import preparer_contexte, repondre, repondre_avec_ia
 from src.automatisation import emails_relance
 from src.cleaning import clean_invoices, load_invoices, normaliser_numero
@@ -103,18 +104,19 @@ def format_dates():
     return {c: st.column_config.DateColumn(TITRES_DATES[c], format="DD/MM/YYYY") for c in DATES}
 
 
-# ---------- Calculs mis en cache (recalculés seulement si le fichier change) ----------
+# ---------- Calculs ----------
+# Démo (données publiques) : cache partagé de Streamlit, pour aller vite.
+# Fichier importé : JAMAIS dans ce cache (il est commun à toutes les sessions et sans durée de vie).
+# Ses calculs vivent uniquement dans la session (interface/confidentialite.py) : rien sur le disque,
+# rien dans les journaux, rien de conservé après la session.
 
-@st.cache_data(show_spinner="Nettoyage en cours…")
-def traiter(contenu: bytes, nom_fichier: str, date_ref: str):
+def calc_traiter(contenu: bytes, nom_fichier: str, date_ref: str):
     brut = load_invoices(BytesIO(contenu), nom_fichier)
     propre, rapport = clean_invoices(brut, date_ref)
     return brut, add_columns(propre, date_ref), rapport
 
 
-@st.cache_data(show_spinner="Calcul des prévisions…")
-def predire(contenu: bytes, nom_fichier: str, date_ref: str) -> dict:
-    _, df, _ = traiter(contenu, nom_fichier, date_ref)
+def calc_predire(df: pd.DataFrame) -> dict:
     ref = date_arrete(df)
     return {
         "ref": ref,
@@ -126,23 +128,39 @@ def predire(contenu: bytes, nom_fichier: str, date_ref: str) -> dict:
     }
 
 
-@st.cache_data(show_spinner=False)
-def kpis_complets(contenu: bytes, nom_fichier: str, date_ref: str) -> dict:
+def calc_kpis(df: pd.DataFrame) -> dict:
     """Indicateurs sur TOUT le fichier (sans filtre) : pour l'histoire du lundi matin."""
-    _, df, _ = traiter(contenu, nom_fichier, date_ref)
     return compute_kpis(df) | {"nb_relances": len(emails_relance(df))}
 
 
+def calc_contexte(df: pd.DataFrame, rapport: dict):
+    return preparer_contexte(df, rapport), charger_base()
+
+
+@st.cache_data(show_spinner="Nettoyage en cours…")
+def demo_traiter(date_ref: str):
+    return calc_traiter(FICHIER_DEMO.read_bytes(), FICHIER_DEMO.name, date_ref)
+
+
+@st.cache_data(show_spinner="Calcul des prévisions…")
+def demo_predire(date_ref: str) -> dict:
+    return calc_predire(demo_traiter(date_ref)[1])
+
+
+@st.cache_data(show_spinner=False)
+def demo_kpis(date_ref: str) -> dict:
+    return calc_kpis(demo_traiter(date_ref)[1])
+
+
 @st.cache_data(show_spinner="Simulation…")
-def simulation(contenu: bytes, nom_fichier: str, date_ref: str, clients: tuple, semaines: int, litiges: float):
-    _, df, _ = traiter(contenu, nom_fichier, date_ref)
-    return simuler(df, None, clients, semaines, litiges)
+def demo_simulation(date_ref: str, clients: tuple, semaines: int, litiges: float):
+    return simuler(demo_traiter(date_ref)[1], None, clients, semaines, litiges)
 
 
 @st.cache_resource(show_spinner="Préparation de l'assistant…")
-def contexte_assistant(contenu: bytes, nom_fichier: str, date_ref: str):
-    _, df, rapport = traiter(contenu, nom_fichier, date_ref)
-    return preparer_contexte(df, rapport), charger_base()
+def demo_contexte(date_ref: str):
+    _, df_demo, rapport_demo = demo_traiter(date_ref)
+    return calc_contexte(df_demo, rapport_demo)
 
 
 @st.cache_data(ttl=60, show_spinner=False)
@@ -168,24 +186,47 @@ with zone_import:
     col_depot, col_demo = st.columns([3, 1], vertical_alignment="center")
     with col_depot:
         fichier = st.file_uploader("Fichier de factures (CSV ou Excel)", type=["csv", "xlsx", "xls"])
+        st.caption("Votre fichier est traité le temps de la session et n'est pas conservé.")
+        st.caption("Pour tester, utilisez des données fictives ou anonymisées.")
     with col_demo:
         if st.button("Charger la démo BTP", type="primary", width="stretch"):
             st.session_state["demo"] = True
             st.rerun()
 
+est_demo = fichier is None
 if fichier is not None:
     st.session_state["demo"], st.session_state["fichier_present"] = False, True
-    contenu, nom = fichier.getvalue(), fichier.name
-elif st.session_state.get("demo"):
-    contenu, nom = FICHIER_DEMO.read_bytes(), FICHIER_DEMO.name
+    nom = fichier.name
+    empreinte_fichier = empreinte(fichier.getvalue())
 else:
+    oublier(st.session_state)                     # fichier retiré : on efface tout ce qui le concerne
+    nom = FICHIER_DEMO.name
+# L'historique de l'assistant contient des chiffres du fichier : on le vide si la source change
+source = empreinte_fichier if fichier is not None else "demo"
+if st.session_state.get("_source_discussion") != source:
+    st.session_state["discussion"] = []
+    st.session_state["_source_discussion"] = source
+if fichier is None and not st.session_state.get("demo"):
     st.info("Déposez un fichier ou cliquez sur « Charger la démo BTP ». Colonnes attendues : numero_facture, "
             "client, date_facture, date_echeance, date_paiement, montant_ht, tva, statut.")
     st.stop()
 
 date_ref = pd.Timestamp.today().normalize().date().isoformat()
+
+
+def selon_source(cle: str, fonction_demo, fonction, *args):
+    """Démo : cache partagé. Fichier importé : mémoire de la session uniquement."""
+    if est_demo:
+        return fonction_demo(date_ref)
+    return memo_session(st.session_state, empreinte_fichier, f"{cle}-{date_ref}", fonction, *args)
+
+
 try:
-    brut, df, rapport = traiter(contenu, nom, date_ref)
+    if est_demo:
+        brut, df, rapport = demo_traiter(date_ref)
+    else:
+        brut, df, rapport = memo_session(st.session_state, empreinte_fichier, f"traiter-{date_ref}",
+                                         calc_traiter, fichier.getvalue(), nom, date_ref)
 except ValueError as erreur:
     st.error(f"Impossible de traiter ce fichier : {erreur}")
     st.stop()
@@ -193,12 +234,12 @@ if df.empty:
     st.warning("Aucune facture exploitable dans ce fichier après nettoyage.")
     st.stop()
 
-pred = predire(contenu, nom, date_ref)
-tout = kpis_complets(contenu, nom, date_ref)
-if charge:
-    source = "Démo BTP · données fictives" if st.session_state.get("demo") else f"Fichier : {nom}"
-    zone_entete.markdown(ui.entete(source, f"Situation au {pred['ref']:%d/%m/%Y} · retards au "
-                                           f"{pd.Timestamp(date_ref):%d/%m/%Y}"), unsafe_allow_html=True)
+pred = selon_source("predire", demo_predire, calc_predire, df)
+tout = selon_source("kpis", demo_kpis, calc_kpis, df)
+# En-tête mis à jour dès que les données sont lues (aussi au tout premier dépôt de fichier)
+source = "Démo BTP · données fictives" if est_demo else f"Fichier : {nom} · non conservé"
+zone_entete.markdown(ui.entete(source, f"Situation au {pred['ref']:%d/%m/%Y} · retards au "
+                                       f"{pd.Timestamp(date_ref):%d/%m/%Y}"), unsafe_allow_html=True)
 
 # ---------- Filtres (barre latérale) ----------
 
@@ -522,7 +563,8 @@ with onglets[6]:
                          help="Chaque paiement prévu arrive autant de semaines plus tôt.")
     litiges = l3.slider("Litiges récupérés", 0, 100, 0, 5, format="%d %%",
                         help="Part récupérée des factures échues depuis plus de 90 jours, à partir de la semaine 5.")
-    s = simulation(contenu, nom, date_ref, tuple(payeurs), semaines, litiges / 100)
+    s = (demo_simulation(date_ref, tuple(payeurs), semaines, litiges / 100) if est_demo
+         else simuler(df, None, tuple(payeurs), semaines, litiges / 100))     # fichier importé : rien de gardé
 
     def ecart(a, b):
         d = a - b
@@ -569,7 +611,7 @@ def afficher_reponse(r) -> None:
 
 with onglets[7]:
     html(ui.section("07", "Assistant", "Je ne calcule jamais moi-même : je choisis le bon calcul, puis je l'explique."))
-    ctx_ia, base_doc = contexte_assistant(contenu, nom, date_ref)
+    ctx_ia, base_doc = selon_source("assistant", demo_contexte, calc_contexte, df, rapport)
     avec_ia = ia_disponible()
     if avec_ia:
         avec_ia = st.toggle(f"Reformuler avec l'IA locale ({MODELE})", value=True,

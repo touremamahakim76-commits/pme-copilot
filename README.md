@@ -177,6 +177,10 @@ pme-copilot/
 
 Le modèle V2 ne bat pas la règle simple. Les données sont générées. Le garde-fou vérifie les nombres, pas le sens des phrases. L'IA locale met 7 à 25 s par réponse sans carte graphique, et en ligne l'assistant est en version sans IA. Power BI n'est pas partageable sans compte professionnel. Détails : [`docs/EXPLICATIONS.md`](docs/EXPLICATIONS.md#limites-honnêtes).
 
+## Confidentialité des fichiers importés
+
+Un fichier déposé dans l'appli **n'est jamais écrit sur le disque ni journalisé**. Ses calculs vivent **uniquement dans la session** de l'utilisateur ([`interface/confidentialite.py`](interface/confidentialite.py)) : ils sont effacés dès que le fichier est retiré ou remplacé, et Streamlit supprime la session environ 2 minutes après la fermeture de l'onglet. Le cache partagé de Streamlit, commun à tous les utilisateurs, est réservé à la démo publique, et un test le vérifie. Pour tester, utilisez des données fictives ou anonymisées.
+
 ## Stack
 
 Python 3.11+ · pandas · scikit-learn · Streamlit · Plotly · FastAPI · Ollama (qwen2.5:3b, local) · pytest · Docker · GitHub Actions · Power BI Desktop (DAX).
