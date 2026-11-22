@@ -1,6 +1,7 @@
-"""Interface Streamlit de PME Copilot.
+"""Interface Streamlit de PME Copilot (habillage « chantier »).
 
-Ce fichier ne fait QUE de l'affichage : tous les calculs viennent de src/.
+Ce fichier ne fait QUE de l'affichage : tous les calculs viennent de src/,
+et l'habillage (styles, compteurs animés) vient de interface/composants.py.
 Lancement : streamlit run app.py
 """
 
@@ -8,72 +9,41 @@ from io import BytesIO
 
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 
-from src.cleaning import clean_invoices, load_invoices, normaliser_numero, resume_rapport
-from src.export import FICHIER_DEMO, FICHIER_PROPRE, to_powerbi_csv
-from src.features import construire_dataset, date_arrete
-from src.gain import TACHES, Hypotheses, calculer_gain
-from src.forecast import backtest, factures_ouvertes, prevoir, resume_backtest
-from src.kpis import STATUTS_ORDRE, add_columns, compute_kpis, filtrer
+from interface import composants as ui
 from src.assistant import preparer_contexte, repondre, repondre_avec_ia
+from src.automatisation import emails_relance
+from src.cleaning import clean_invoices, load_invoices, normaliser_numero
+from src.export import FICHIER_DEMO, to_powerbi_csv
+from src.features import construire_dataset, date_arrete
+from src.forecast import backtest, factures_ouvertes, prevoir, resume_backtest
+from src.gain import TACHES, Hypotheses, calculer_gain
+from src.geo import clients_sur_carte
+from src.kpis import STATUTS_ORDRE, add_columns, compute_kpis, filtrer
 from src.llm import MODELE, ollama_disponible
 from src.model import risques_a_venir
 from src.rag import charger_base
+from src.simulation import simuler
 
-MARINE = "#1f3a5f"
 MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin",
                "juil.", "août", "sept.", "oct.", "nov.", "déc."]
-COULEURS_STATUT = {"payée": "#0ca30c", "en attente": "#fab219", "en retard": "#d03b3b"}
-# Balance âgée : gris pour "pas encore échue", puis du rouge clair au rouge foncé
-# (rampe vérifiée : clarté décroissante, écarts visibles, contraste >= 2:1 sur fond blanc)
+# Couleurs validées (outil de contrôle des palettes : contraste, daltonisme)
+COULEURS_STATUT = {"payée": ui.VERT, "en attente": "#c98a00", "en retard": ui.ROUGE}
 COULEURS_TRANCHE = {"Non échue": "#9aa7b8", "1-30 j": "#e48a85", "31-60 j": "#d35650",
                     "61-90 j": "#ad2e2e", "> 90 j": "#701818"}
+ROUGES = ["#f6d5d2", "#e48a85", "#d35650", "#ad2e2e", "#701818"]       # rampe séquentielle (un seul ton)
 DATES = ["date_facture", "date_echeance", "date_paiement"]
 
-st.set_page_config(page_title="PME Copilot", page_icon="📊", layout="wide")
-
-st.markdown(f"""
-<style>
-  h1, h2, h3 {{ color: {MARINE}; }}
-  [data-testid="stMetric"] {{
-      background: #ffffff; border: 1px solid #dde3ec; border-radius: 10px;
-      padding: 14px 18px; border-left: 5px solid {MARINE}; min-height: 132px;
-  }}
-  [data-testid="stMetricValue"] {{ color: {MARINE}; }}
-  .chiffre-cle {{
-      background: {MARINE}; color: #ffffff; border-radius: 10px;
-      padding: 18px 22px; font-size: 1.15rem; line-height: 1.5; margin: 6px 0 16px;
-  }}
-  button[data-baseweb="tab"] p {{ font-size: 1.05rem; }}
-
-  /* ---- Téléphone (écran étroit, ex. 390 px) ---- */
-  @media (max-width: 640px) {{
-      .block-container {{ padding: 2.5rem 0.8rem 2rem; }}
-      h1 {{ font-size: 1.7rem !important; }}
-      h2, h3 {{ font-size: 1.15rem !important; }}
-      /* Cartes de chiffres : 2 par ligne, plus compactes */
-      [data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]) {{ flex-wrap: wrap; gap: 0.5rem; }}
-      [data-testid="stColumn"]:has([data-testid="stMetric"]) {{
-          flex: 1 1 calc(50% - 0.5rem) !important; min-width: calc(50% - 0.5rem) !important; }}
-      [data-testid="stMetric"] {{ min-height: 0; padding: 8px 10px; border-left-width: 4px; }}
-      [data-testid="stMetricValue"] {{ font-size: 1.35rem; }}
-      [data-testid="stMetricLabel"] p {{ font-size: 0.8rem; }}
-      .chiffre-cle {{ font-size: 1rem; padding: 12px 14px; }}
-      button[data-baseweb="tab"] p {{ font-size: 0.9rem; }}
-      /* Boutons larges et faciles à toucher */
-      .stButton button, .stDownloadButton button {{ width: 100%; min-height: 44px; }}
-      /* Textes secondaires plus courts : on masque les aides longues */
-      .masque-mobile {{ display: none; }}
-  }}
-</style>
-""", unsafe_allow_html=True)
+st.set_page_config(page_title="PME Copilot", page_icon=":material/construction:", layout="wide")
+st.markdown(ui.CSS, unsafe_allow_html=True)
 
 
-# ---------- Petites aides d'affichage (format français) ----------
+# ---------- Format français ----------
 
 def nombre(x, decimales=0) -> str:
-    """8357364.03 -> '8 357 364' (espace insécable)."""
+    """8357364.03 -> '8 357 364' (espace fine insécable)."""
     return f"{x:,.{decimales}f}".replace(",", " ").replace(".", ",")
 
 
@@ -82,7 +52,7 @@ def euros(x) -> str:
 
 
 def euros_court(x) -> str:
-    """Version courte pour les cartes KPI : 8 357 364 -> '8,36 M€', 826 205 -> '826 k€'."""
+    """8 357 364 -> '8,36 M€', 826 205 -> '826 k€'."""
     if abs(x) >= 1_000_000:
         return f"{nombre(x / 1_000_000, 2)} M€"
     if abs(x) >= 10_000:
@@ -90,50 +60,58 @@ def euros_court(x) -> str:
     return euros(x)
 
 
-def colonne_euros(titre: str):
-    """Colonne de tableau en euros, avec séparateur de milliers selon la langue du navigateur."""
-    return st.column_config.NumberColumn(f"{titre} (€)", format="localized")
-
-
 def pourcent(x) -> str:
     return "—" if x is None else f"{nombre(x * 100)} %"
 
 
-def style_graphique(fig, hauteur=360):
-    fig.update_layout(height=hauteur, margin=dict(l=10, r=10, t=10, b=10),
-                      plot_bgcolor="#ffffff", paper_bgcolor="#ffffff",
-                      font=dict(color="#1b2432"), separators=", ",
-                      hoverlabel=dict(bgcolor="#ffffff"), showlegend=False)
-    fig.update_xaxes(showgrid=False, linecolor="#c9d1dc", title=None)
-    fig.update_yaxes(gridcolor="#eef1f5", zeroline=False, title=None)
-    return fig
+def colonne_euros(titre: str):
+    return st.column_config.NumberColumn(f"{titre} (€)", format="localized")
 
+
+def html(contenu: str) -> None:
+    st.markdown(contenu, unsafe_allow_html=True)
+
+
+# ---------- Graphiques : hauteur fixe, sans barre d'outils (lisibles sur téléphone) ----------
 
 CONFIG_GRAPHIQUE = {"displayModeBar": False, "scrollZoom": False, "responsive": True}
 
 
-def afficher_graphique(fig, hauteur=360) -> None:
-    """Hauteur fixe, sans légende ni barre d'outils : lisible aussi sur téléphone."""
-    st.plotly_chart(style_graphique(fig, hauteur), width="stretch", config=CONFIG_GRAPHIQUE)
+def style_graphique(fig, hauteur=340, legende=False):
+    fig.update_layout(height=hauteur, margin=dict(l=8, r=12, t=10 if not legende else 36, b=8),
+                      plot_bgcolor="#ffffff", paper_bgcolor="#ffffff", separators=", ",
+                      font=dict(family="IBM Plex Sans, Segoe UI, Arial", color=ui.ENCRE, size=13),
+                      hoverlabel=dict(bgcolor="#ffffff", font_family="IBM Plex Sans, Arial"),
+                      showlegend=legende,
+                      legend=dict(orientation="h", y=1.12, x=0, title=None, font=dict(size=13)))
+    fig.update_xaxes(showgrid=False, linecolor=ui.ENCRE, linewidth=1.5, title=None, ticks="outside",
+                     tickcolor=ui.ENCRE)
+    fig.update_yaxes(gridcolor="#ebe8e1", zeroline=False, title=None)
+    return fig
+
+
+def afficher_graphique(fig, hauteur=340, legende=False) -> None:
+    st.plotly_chart(style_graphique(fig, hauteur, legende), width="stretch", config=CONFIG_GRAPHIQUE)
+
+
+TITRES_DATES = {"date_facture": "Émise le", "date_echeance": "Échéance", "date_paiement": "Payée le"}
 
 
 def format_dates():
-    return {c: st.column_config.DateColumn(format="DD/MM/YYYY") for c in DATES}
+    return {c: st.column_config.DateColumn(TITRES_DATES[c], format="DD/MM/YYYY") for c in DATES}
 
 
-# ---------- Traitement (mis en cache : recalculé seulement si le fichier change) ----------
+# ---------- Calculs mis en cache (recalculés seulement si le fichier change) ----------
 
 @st.cache_data(show_spinner="Nettoyage en cours…")
 def traiter(contenu: bytes, nom_fichier: str, date_ref: str):
     brut = load_invoices(BytesIO(contenu), nom_fichier)
     propre, rapport = clean_invoices(brut, date_ref)
-    enrichi = add_columns(propre, date_ref)
-    return brut, enrichi, rapport
+    return brut, add_columns(propre, date_ref), rapport
 
 
-@st.cache_data(show_spinner="Calcul des prédictions…")
+@st.cache_data(show_spinner="Calcul des prévisions…")
 def predire(contenu: bytes, nom_fichier: str, date_ref: str) -> dict:
-    """Risque de retard des factures à venir + prévision de trésorerie + fiabilité (backtest)."""
     _, df, _ = traiter(contenu, nom_fichier, date_ref)
     ref = date_arrete(df)
     return {
@@ -146,6 +124,19 @@ def predire(contenu: bytes, nom_fichier: str, date_ref: str) -> dict:
     }
 
 
+@st.cache_data(show_spinner=False)
+def kpis_complets(contenu: bytes, nom_fichier: str, date_ref: str) -> dict:
+    """Indicateurs sur TOUT le fichier (sans filtre) : pour l'histoire du lundi matin."""
+    _, df, _ = traiter(contenu, nom_fichier, date_ref)
+    return compute_kpis(df) | {"nb_relances": len(emails_relance(df))}
+
+
+@st.cache_data(show_spinner="Simulation…")
+def simulation(contenu: bytes, nom_fichier: str, date_ref: str, clients: tuple, semaines: int, litiges: float):
+    _, df, _ = traiter(contenu, nom_fichier, date_ref)
+    return simuler(df, None, clients, semaines, litiges)
+
+
 @st.cache_resource(show_spinner="Préparation de l'assistant…")
 def contexte_assistant(contenu: bytes, nom_fichier: str, date_ref: str):
     _, df, rapport = traiter(contenu, nom_fichier, date_ref)
@@ -154,34 +145,40 @@ def contexte_assistant(contenu: bytes, nom_fichier: str, date_ref: str):
 
 @st.cache_data(ttl=60, show_spinner=False)
 def ia_disponible() -> bool:
-    """Le modèle local tourne-t-il ? (revérifié chaque minute). En ligne : non -> version légère."""
+    """Le modèle local tourne-t-il ? En ligne : non -> version légère."""
     return ollama_disponible()
 
 
-# ---------- En-tête et chargement ----------
+# ---------- Chargement du fichier ----------
 
-st.title("📊 PME Copilot")
-st.caption("Déposez votre export de factures : il est nettoyé automatiquement, "
-           "puis transformé en tableau de bord. Démo : PME du BTP, données 100 % fictives.")
-
-col_depot, col_demo = st.columns([3, 1], vertical_alignment="center")
-with col_depot:
-    fichier = st.file_uploader("Fichier de factures (CSV ou Excel)", type=["csv", "xlsx", "xls"])
-with col_demo:
-    if st.button("Charger les données de démo", type="primary", width="stretch"):
-        st.session_state["demo"] = True
 if st.query_params.get("demo") == "1":           # lien direct : http://localhost:8501/?demo=1
     st.session_state["demo"] = True
 
+charge = st.session_state.get("demo") or st.session_state.get("fichier_present")
+zone_entete = st.empty()                          # l'en-tête est rempli plus bas, une fois les données lues
+if not charge:
+    zone_entete.markdown(ui.entete("Suivi des factures · PME du BTP", "Déposez votre fichier pour commencer"),
+                         unsafe_allow_html=True)
+    html('<div class="phrase">Votre fichier de factures, <em>nettoyé, compris et anticipé</em>.</div>')
+
+zone_import = st.container() if not charge else st.expander("Importer votre propre fichier")
+with zone_import:
+    col_depot, col_demo = st.columns([3, 1], vertical_alignment="center")
+    with col_depot:
+        fichier = st.file_uploader("Fichier de factures (CSV ou Excel)", type=["csv", "xlsx", "xls"])
+    with col_demo:
+        if st.button("Charger la démo BTP", type="primary", width="stretch"):
+            st.session_state["demo"] = True
+            st.rerun()
+
 if fichier is not None:
-    st.session_state["demo"] = False
+    st.session_state["demo"], st.session_state["fichier_present"] = False, True
     contenu, nom = fichier.getvalue(), fichier.name
 elif st.session_state.get("demo"):
     contenu, nom = FICHIER_DEMO.read_bytes(), FICHIER_DEMO.name
 else:
-    st.info("👆 Déposez un fichier ou cliquez sur **Charger les données de démo**.\n\n"
-            "Colonnes attendues : numero_facture, client, date_facture, date_echeance, "
-            "date_paiement, montant_ht, tva, statut.")
+    st.info("Déposez un fichier ou cliquez sur « Charger la démo BTP ». Colonnes attendues : numero_facture, "
+            "client, date_facture, date_echeance, date_paiement, montant_ht, tva, statut.")
     st.stop()
 
 date_ref = pd.Timestamp.today().normalize().date().isoformat()
@@ -190,53 +187,123 @@ try:
 except ValueError as erreur:
     st.error(f"Impossible de traiter ce fichier : {erreur}")
     st.stop()
-
 if df.empty:
     st.warning("Aucune facture exploitable dans ce fichier après nettoyage.")
     st.stop()
 
-if st.session_state.get("demo") and fichier is None:
-    FICHIER_PROPRE.write_bytes(to_powerbi_csv(df))   # fichier prêt pour Power BI
+pred = predire(contenu, nom, date_ref)
+tout = kpis_complets(contenu, nom, date_ref)
+if charge:
+    source = "Démo BTP · données fictives" if st.session_state.get("demo") else f"Fichier : {nom}"
+    zone_entete.markdown(ui.entete(source, f"Situation au {pred['ref']:%d/%m/%Y} · retards au "
+                                           f"{pd.Timestamp(date_ref):%d/%m/%Y}"), unsafe_allow_html=True)
 
 # ---------- Filtres (barre latérale) ----------
 
 with st.sidebar:
-    st.header("🔎 Filtres")
-    st.caption("S'appliquent aux onglets du tableau de bord (pas au rapport de nettoyage).")
+    st.header("Filtres")
+    st.caption("S'appliquent aux onglets Situation, Retards, Clients et Données.")
     premier, dernier = df["date_facture"].min().date(), df["date_facture"].max().date()
     periode = st.date_input("Période de facturation", value=(premier, dernier),
                             min_value=premier, max_value=dernier, format="DD/MM/YYYY")
     clients = st.multiselect("Clients", sorted(df["client"].unique()), placeholder="Tous les clients")
     statuts = st.multiselect("Statuts", STATUTS_ORDRE, placeholder="Tous les statuts")
 
-# Pendant la saisie d'une plage, date_input ne renvoie qu'une date : on attend la 2e
 debut, fin = (periode[0], periode[1]) if len(periode) == 2 else (periode[0], dernier)
 vue = filtrer(df, debut, fin, clients, statuts)
 filtre_actif = len(vue) != len(df)
-
 with st.sidebar:
     st.markdown(f"**{nombre(len(vue))}** factures sélectionnées sur {nombre(len(df))}")
-
 kpis = compute_kpis(vue)
 
-# ---------- Onglets ----------
+onglets = st.tabs(["00 Lundi 8 h", "01 Nettoyage", "02 Situation", "03 Retards", "04 Clients",
+                   "05 Prévisions", "06 Et si… ?", "07 Assistant", "08 Gain", "09 Données"])
 
-onglets = st.tabs(["🧹 Nettoyage", "📈 Vue d'ensemble", "⏰ Retards", "👥 Clients", "🔮 Prédictions",
-                   "💬 Assistant", "💶 Gain", "📄 Données & export"])
-
-# ----- 1. Rapport de nettoyage -----
+# =====================================================================
+# 00 · Mode histoire : le lundi matin du dirigeant
+# =====================================================================
 with onglets[0]:
-    st.markdown(f'<div class="chiffre-cle">✅ {resume_rapport(rapport)}</div>', unsafe_allow_html=True)
+    treso = pred["tresorerie"]
+    attendu_4 = treso["montant_ttc"].head(4).sum()
+    top3 = tout["clients_a_relancer"].head(3)
+    gain = calculer_gain(20, 35, montant_en_retard=tout["en_retard"]["montant_ttc"])
+    ETAPES = 5
+    etape = st.session_state.setdefault("etape", 0)
 
-    c1, c2, c3, c4, c5 = st.columns(5)
-    c1.metric("Lignes propres", nombre(rapport["lignes_apres"]),
-              f"-{nombre(rapport['lignes_avant'] - rapport['lignes_apres'])} sur {nombre(rapport['lignes_avant'])}",
-              delta_color="off")
-    c2.metric("Doublons supprimés", nombre(rapport["doublons_supprimes"]))
-    c3.metric("Dates corrigées", nombre(rapport["dates_corrigees"]))
-    c4.metric("Montants corrigés", nombre(rapport["montants_corriges"]))
-    c5.metric("Clients unifiés", f"{rapport['clients_variantes']} → {rapport['clients_uniques']}")
+    html(ui.etapes(ETAPES, etape))
+    if etape == 0:
+        html('<div class="heure">LUNDI · 8 H 02</div>'
+             '<div class="phrase">Le fichier de factures arrive. <em>Il est plein d\'erreurs.</em></div>')
+        html(f'<div class="grand">{ui.compteur(nombre(rapport["lignes_avant"]))} lignes</div>')
+        html(ui.tuiles([
+            {"label": "Doublons supprimés", "valeur": nombre(rapport["doublons_supprimes"]), "ton": "accent"},
+            {"label": "Dates corrigées", "valeur": nombre(rapport["dates_corrigees"]), "ton": "accent"},
+            {"label": "Montants corrigés", "valeur": nombre(rapport["montants_corriges"]), "ton": "accent"},
+            {"label": "Lignes propres", "valeur": nombre(rapport["lignes_apres"]), "ton": "ok",
+             "note": f"{rapport['clients_variantes']} écritures → {rapport['clients_uniques']} clients"},
+        ]))
+    elif etape == 1:
+        part = tout["en_retard"]["montant_ttc"] / max(tout["encours_ttc"], 1)
+        html('<div class="heure">LUNDI · 8 H 05</div>'
+             '<div class="phrase">Première question : <em>combien nous doit-on ?</em></div>')
+        html(f'<div class="grand">{ui.compteur(euros(tout["encours_ttc"]))}</div>')
+        html(ui.jauge(part, f"{pourcent(part)} déjà en retard ({euros(tout['en_retard']['montant_ttc'])})",
+                      f"{nombre(tout['en_retard']['nombre'])} factures"))
+        st.caption(f"Et seulement {pourcent(tout['taux_a_l_heure'])} des factures sont payées à l'heure.")
+    elif etape == 2:
+        html('<div class="heure">LUNDI · 8 H 10</div>'
+             '<div class="phrase">Qui appeler <em>en premier</em> ?</div>')
+        for i, r in enumerate(top3.itertuples()):
+            html(ui.fiche(f"{i + 1}. {r.client}", f"{r.nb_factures} factures · jusqu'à {r.retard_max_jours} jours de retard",
+                          euros(r.montant_du_ttc), delai_ms=i * 150))
+    elif etape == 3:
+        html('<div class="heure">LUNDI · 8 H 15</div>'
+             '<div class="phrase">Combien va <em>vraiment</em> rentrer ce mois-ci ?</div>')
+        html(f'<div class="grand">{ui.compteur(euros(attendu_4))}</div>')
+        st.caption(f"Sous 4 semaines, d'après la façon dont chaque client a payé par le passé. "
+                   f"Les échéances promettent {euros(pred['selon_echeances'] - treso['montant_ttc'].sum())} "
+                   "de plus sur 12 semaines : c'est surtout l'argent des litiges.")
+        fig = px.bar(treso.assign(libelle=treso["debut"].dt.strftime("%d/%m")), x="libelle", y="montant_ttc")
+        fig.update_traces(marker_color=[ui.OCRE] * 4 + ["#bdb8ad"] * 8,
+                          hovertemplate="Semaine du %{x} : %{y:,.0f} €<extra></extra>")
+        fig.update_yaxes(ticksuffix=" €")
+        with st.container(key="dessin"):
+            afficher_graphique(fig, 240)
+    else:
+        html('<div class="heure">LUNDI · 8 H 20</div>'
+             '<div class="phrase">Les relances sont prêtes. <em>Le café est encore chaud.</em></div>')
+        html(ui.tuiles([
+            {"label": "Brouillons de relance", "valeur": str(tout["nb_relances"]), "ton": "accent",
+             "note": "un par client en retard, à relire"},
+            {"label": "Temps gagné", "valeur": f"{nombre(gain['heures_mois'], 1)} h", "ton": "ok",
+             "note": "par mois (pour 20 h de travail)"},
+            {"label": "Valeur par an", "valeur": euros(gain["total_an"]), "ton": "ok",
+             "note": "temps + trésorerie (onglet 08)"},
+        ]))
+        st.caption("Ensuite : testez vos décisions dans l'onglet 06 « Et si… ? », ou posez une question à l'assistant (07).")
 
+    b1, b2, _ = st.columns([1, 1, 3])
+    if b1.button("← Précédent", disabled=etape == 0, width="stretch"):
+        st.session_state["etape"] = etape - 1
+        st.rerun()
+    if b2.button("Suivant →" if etape < ETAPES - 1 else "Recommencer", type="primary", width="stretch"):
+        st.session_state["etape"] = (etape + 1) % ETAPES
+        st.rerun()
+
+# =====================================================================
+# 01 · Nettoyage
+# =====================================================================
+with onglets[1]:
+    html(ui.section("01", "Nettoyage du fichier", "Chaque correction est comptée : aucune ligne ne disparaît en silence."))
+    html(ui.tuiles([
+        {"label": "Lignes propres", "valeur": nombre(rapport["lignes_apres"]), "ton": "ok",
+         "note": f"sur {nombre(rapport['lignes_avant'])} lignes brutes"},
+        {"label": "Doublons supprimés", "valeur": nombre(rapport["doublons_supprimes"])},
+        {"label": "Dates corrigées", "valeur": nombre(rapport["dates_corrigees"])},
+        {"label": "Montants corrigés", "valeur": nombre(rapport["montants_corriges"])},
+        {"label": "Clients unifiés", "valeur": f"{rapport['clients_variantes']} → {rapport['clients_uniques']}",
+         "ton": "accent"},
+    ]))
     with st.expander("Détail : valeurs manquantes, statuts et noms de clients"):
         gauche, droite = st.columns(2)
         with gauche:
@@ -244,57 +311,53 @@ with onglets[0]:
             for colonne, message in rapport["valeurs_manquantes_traitees"].items():
                 st.markdown(f"- `{colonne}` : {message}")
             st.markdown(f"- `statut` : {nombre(rapport['statuts_harmonises'])} écritures harmonisées, "
-                        f"dont {rapport['statuts_corriges']} incohérentes avec les dates corrigées")
+                        f"dont {rapport['statuts_corriges']} incohérentes avec les dates")
         with droite:
             st.markdown("**Noms de clients regroupés**")
-            correspondance = pd.DataFrame(list(rapport["correspondance_clients"].items()),
-                                          columns=["Écrit dans le fichier", "Devenu"])
-            st.dataframe(correspondance, hide_index=True, height=240, width="stretch")
-
-    # Avant / après sur les MÊMES factures, pour voir l'effet du nettoyage
+            st.dataframe(pd.DataFrame(list(rapport["correspondance_clients"].items()),
+                                      columns=["Écrit dans le fichier", "Devenu"]),
+                         hide_index=True, height=240, width="stretch")
     exemple = brut.head(6)
     numeros = exemple["numero_facture"].map(normaliser_numero)
     apres = df.set_index("numero_facture").reindex(numeros.dropna().unique()).dropna(how="all")
-    st.markdown("**Avant** (fichier brut, 6 premières lignes)")
+    st.markdown("**Avant** · fichier brut, 6 premières lignes")
     st.dataframe(exemple, hide_index=True, width="stretch")
-    st.markdown("**Après** (les mêmes factures, nettoyées)")
+    st.markdown("**Après** · les mêmes factures, nettoyées")
     st.dataframe(apres.reset_index()[brut.columns.intersection(df.columns)], hide_index=True,
                  width="stretch", column_config=format_dates())
 
-# ----- 2. Vue d'ensemble -----
-with onglets[1]:
-    if filtre_actif:
-        st.caption(f"🔎 Filtre actif : {nombre(len(vue))} factures sur {nombre(len(df))}.")
-    k1, k2, k3, k4, k5 = st.columns(5)
-    neutre = dict(delta_color="off", delta_arrow="off")       # sous-titre gris, sans flèche
-    k1.metric("CA HT", euros_court(kpis["ca_total"]),
-              f"{nombre(kpis['nb_factures'])} factures", **neutre,
-              help=f"{euros(kpis['ca_total'])} HT, {kpis['nb_clients']} clients")
-    k2.metric("Encours TTC", euros_court(kpis["encours_ttc"]), "reste à encaisser", **neutre,
-              help=f"{euros(kpis['encours_ttc'])} TTC non encore payés (en attente + en retard)")
-    k3.metric("En retard", nombre(kpis["en_retard"]["nombre"]),
-              f"{euros_court(kpis['en_retard']['montant_ttc'])} TTC", delta_color="inverse",
-              delta_arrow="off", help="Factures non payées dont l'échéance est passée")
+# =====================================================================
+# 02 · Situation
+# =====================================================================
+with onglets[2]:
+    html(ui.section("02", "Situation", f"Filtre actif : {nombre(len(vue))} factures sur {nombre(len(df))}."
+                    if filtre_actif else "Toutes les factures du fichier."))
     delai = kpis["delai_moyen_paiement"]
-    k4.metric("Délai de paiement", f"{nombre(delai, 1)} j" if delai is not None else "—",
-              "en moyenne", **neutre, help="Jours entre la date de facture et le paiement")
-    k5.metric("Payées à l'heure", pourcent(kpis["taux_a_l_heure"]), "des factures payées", **neutre,
-              help="Part des factures payées au plus tard à leur échéance")
-
+    html(ui.tuiles([
+        {"label": "Chiffre d'affaires HT", "valeur": euros_court(kpis["ca_total"]),
+         "note": f"{nombre(kpis['nb_factures'])} factures · {kpis['nb_clients']} clients"},
+        {"label": "À encaisser TTC", "valeur": euros_court(kpis["encours_ttc"]), "ton": "accent",
+         "note": "en attente + en retard"},
+        {"label": "Factures en retard", "valeur": nombre(kpis["en_retard"]["nombre"]), "ton": "alerte",
+         "note": f"{euros_court(kpis['en_retard']['montant_ttc'])} TTC"},
+        {"label": "Délai de paiement", "valeur": f"{nombre(delai, 1)} j" if delai is not None else "—",
+         "note": "en moyenne"},
+        {"label": "Payées à l'heure", "valeur": pourcent(kpis["taux_a_l_heure"]), "note": "des factures payées"},
+    ]))
     if vue.empty:
         st.info("Aucune facture ne correspond aux filtres.")
     else:
         g1, g2 = st.columns([3, 2])
         with g1:
-            st.subheader("Chiffre d'affaires HT par mois")
+            st.markdown("**Chiffre d'affaires HT par mois**")
             ca_mois = kpis["ca_par_mois"].copy()
             ca_mois["libelle"] = [f"{MOIS_COURTS[d.month - 1]} {d:%y}" for d in ca_mois["mois"]]
             fig = px.bar(ca_mois, x="libelle", y="ca_ht")
-            fig.update_traces(marker_color=MARINE, hovertemplate="%{x}<br>%{y:,.0f} € HT<extra></extra>")
+            fig.update_traces(marker_color=ui.BETON_FONCE, hovertemplate="%{x}<br>%{y:,.0f} € HT<extra></extra>")
             fig.update_yaxes(ticksuffix=" €")
             afficher_graphique(fig)
         with g2:
-            st.subheader("Répartition par statut")
+            st.markdown("**Factures par statut**")
             fig = px.bar(kpis["repartition_statut"], x="nb_factures", y="statut", orientation="h",
                          color="statut", color_discrete_map=COULEURS_STATUT, text="nb_factures",
                          custom_data=["montant_ht"])
@@ -304,153 +367,188 @@ with onglets[1]:
             fig.update_xaxes(range=[0, kpis["repartition_statut"]["nb_factures"].max() * 1.2])
             afficher_graphique(fig)
 
-# ----- 3. Retards -----
-with onglets[2]:
-    balance = kpis["balance_agee"]
-    plus_90 = balance.set_index("tranche").loc["> 90 j", "montant_ttc"]
-    r1, r2, r3 = st.columns(3)
-    r1.metric("Montant en retard TTC", euros(kpis["en_retard"]["montant_ttc"]),
-              f"{nombre(kpis['en_retard']['nombre'])} factures", delta_color="off", delta_arrow="off")
-    r2.metric("Dont retard > 90 jours", euros(plus_90),
-              "risque d'impayé élevé", delta_color="inverse", delta_arrow="off")
-    r3.metric("Pas encore échu TTC", euros(balance.set_index("tranche").loc["Non échue", "montant_ttc"]),
-              "à surveiller", delta_color="off", delta_arrow="off")
-
+# =====================================================================
+# 03 · Retards
+# =====================================================================
+with onglets[3]:
+    balance = kpis["balance_agee"].set_index("tranche")
+    html(ui.section("03", "Retards", "Plus une facture vieillit, plus le risque de ne jamais être payé grandit."))
+    html(ui.tuiles([
+        {"label": "En retard TTC", "valeur": euros(kpis["en_retard"]["montant_ttc"]), "ton": "alerte",
+         "note": f"{nombre(kpis['en_retard']['nombre'])} factures"},
+        {"label": "Dont plus de 90 jours", "valeur": euros(balance.loc["> 90 j", "montant_ttc"]), "ton": "alerte",
+         "note": "risque d'impayé élevé"},
+        {"label": "Pas encore échu TTC", "valeur": euros(balance.loc["Non échue", "montant_ttc"]),
+         "note": "à surveiller"},
+    ]))
     g1, g2 = st.columns([2, 3])
     with g1:
-        st.subheader("Balance âgée des impayés")
-        st.caption("Montant TTC non payé, par ancienneté du retard.")
-        fig = px.bar(balance, x="tranche", y="montant_ttc", color="tranche",
+        st.markdown("**Balance âgée** · montant TTC non payé, par ancienneté")
+        fig = px.bar(kpis["balance_agee"], x="tranche", y="montant_ttc", color="tranche",
                      color_discrete_map=COULEURS_TRANCHE, custom_data=["nb_factures"])
         fig.update_traces(hovertemplate="%{x}<br>%{y:,.0f} € TTC · %{customdata[0]} factures<extra></extra>")
         fig.update_yaxes(ticksuffix=" €")
-        afficher_graphique(fig, 380)
+        afficher_graphique(fig, 360)
     with g2:
-        st.subheader("Clients à relancer en priorité")
-        st.caption("Les 10 clients qui doivent le plus d'argent en retard.")
-        relance = kpis["clients_a_relancer"].round({"montant_du_ttc": 0})
-        st.dataframe(
-            relance, hide_index=True, width="stretch", height=380,
-            column_config={
-                "client": "Client",
-                "montant_du_ttc": st.column_config.ProgressColumn(
-                    "Dû en retard (€ TTC)", format="localized", min_value=0,
-                    max_value=float(relance["montant_du_ttc"].max()) if len(relance) else 1.0),
-                "nb_factures": "Factures",
-                "retard_max_jours": st.column_config.NumberColumn("Retard max", format="%d j"),
-                "retard_moyen_jours": st.column_config.NumberColumn("Retard moyen", format="%d j"),
-            })
-
-    st.subheader("Factures en retard")
-    en_retard = (vue[vue["statut"] == "en retard"]
-                 .sort_values("jours_retard", ascending=False)
+        st.markdown("**Qui relancer en premier**")
+        for i, r in enumerate(kpis["clients_a_relancer"].head(5).itertuples()):
+            html(ui.fiche(r.client, f"{r.nb_factures} factures · jusqu'à {r.retard_max_jours} j de retard",
+                          euros(r.montant_du_ttc), delai_ms=i * 80))
+    st.markdown("**Factures en retard**")
+    en_retard = (vue[vue["statut"] == "en retard"].sort_values("jours_retard", ascending=False)
                  [["numero_facture", "client", "date_facture", "date_echeance", "montant_ttc", "jours_retard"]])
     st.dataframe(en_retard, hide_index=True, width="stretch", height=300,
                  column_config=format_dates() | {
+                     "numero_facture": "Facture", "client": "Client",
                      "montant_ttc": colonne_euros("Montant TTC"),
-                     "jours_retard": st.column_config.NumberColumn("Jours de retard", format="%d j")})
+                     "jours_retard": st.column_config.NumberColumn("Retard", format="%d j")})
 
-# ----- 4. Clients -----
-with onglets[3]:
-    st.subheader("Top 10 clients (CA HT)")
+# =====================================================================
+# 04 · Clients (+ carte)
+# =====================================================================
+with onglets[4]:
+    html(ui.section("04", "Clients", "Où sont vos clients, combien ils doivent, et comment ils paient."))
+    carte = clients_sur_carte(kpis["synthese_clients"])
+    if carte.empty:
+        st.info("Carte disponible pour les clients de la démo (positions fictives).")
+    else:
+        fig = px.scatter_map(
+            carte, lat="lat", lon="lon", size="encours_ttc", color="taux_retard", size_max=40,
+            color_continuous_scale=ROUGES, range_color=[0, 1], hover_name="client",
+            custom_data=["ville", "encours_ttc", "montant_en_retard_ttc", "taux_retard"],
+            zoom=8.4, center={"lat": 45.55, "lon": 5.2}, map_style="carto-positron")
+        fig.update_traces(hovertemplate="<b>%{hovertext}</b> · %{customdata[0]}<br>"
+                                        "À encaisser : %{customdata[1]:,.0f} €<br>"
+                                        "Dont en retard : %{customdata[2]:,.0f} €<br>"
+                                        "Payées en retard : %{customdata[3]:.0%}<extra></extra>")
+        fig.update_layout(height=460, margin=dict(l=0, r=0, t=0, b=0), separators=", ",
+                          coloraxis_colorbar=dict(title="Payées<br>en retard", tickformat=".0%",
+                                                  thickness=12, len=0.6, x=0.99))
+        st.markdown("**Carte des clients** · taille = montant à encaisser · couleur = part des factures payées en retard")
+        st.plotly_chart(fig, width="stretch", config=CONFIG_GRAPHIQUE)
+        st.caption("Positions fictives, comme les clients. Fond de carte : © OpenStreetMap, © CARTO (nécessite Internet).")
+    st.markdown("**Top 10 des clients** · chiffre d'affaires HT")
     top = kpis["top_clients"].sort_values("ca_ht")
     fig = px.bar(top, x="ca_ht", y="client", orientation="h", custom_data=["nb_factures", "part_ca"])
-    fig.update_traces(marker_color=MARINE,
+    fig.update_traces(marker_color=ui.BETON_FONCE,
                       hovertemplate="%{y}<br>%{x:,.0f} € HT · %{customdata[0]} factures"
                                     "<br>%{customdata[1]:.1%} du CA<extra></extra>")
     fig.update_xaxes(ticksuffix=" €")
     afficher_graphique(fig, 380)
-
-    st.subheader("Fiche de chaque client")
-    st.caption("Cliquez sur un en-tête de colonne pour trier (ex. : « Payées à l'heure » pour voir les mauvais payeurs).")
+    st.markdown("**Fiche de chaque client** · cliquez sur un en-tête pour trier")
     st.dataframe(
         kpis["synthese_clients"].round({"ca_ht": 0, "encours_ttc": 0, "montant_en_retard_ttc": 0}),
         hide_index=True, width="stretch", height=420,
         column_config={
-            "client": "Client",
-            "ca_ht": colonne_euros("CA HT"),
-            "nb_factures": "Factures",
-            "encours_ttc": colonne_euros("Encours TTC"),
-            "montant_en_retard_ttc": colonne_euros("Dont en retard"),
+            "client": "Client", "ca_ht": colonne_euros("CA HT"), "nb_factures": "Factures",
+            "encours_ttc": colonne_euros("À encaisser"), "montant_en_retard_ttc": colonne_euros("Dont en retard"),
             "delai_moyen_jours": st.column_config.NumberColumn("Délai moyen", format="%.0f j"),
-            "taux_a_l_heure": st.column_config.ProgressColumn(
-                "Payées à l'heure", format="percent", min_value=0, max_value=1),
+            "taux_a_l_heure": st.column_config.ProgressColumn("Payées à l'heure", format="percent",
+                                                              min_value=0, max_value=1),
         })
 
-# ----- 5. Prédictions -----
-with onglets[4]:
-    pred = predire(contenu, nom, date_ref)
-    st.caption(f"📅 Situation au **{pred['ref']:%d/%m/%Y}** (dernière date connue du fichier). "
-               "Calculé sur toutes les factures : les filtres de gauche ne s'appliquent pas ici.")
-
-    # --- Trésorerie ---
-    st.subheader("💶 Encaissements attendus sur 12 semaines")
+# =====================================================================
+# 05 · Prévisions
+# =====================================================================
+with onglets[5]:
     treso = pred["tresorerie"]
     attendu_4, attendu_12 = treso["montant_ttc"].head(4).sum(), treso["montant_ttc"].sum()
-    neutre = dict(delta_color="off", delta_arrow="off")
-    t1, t2, t3 = st.columns(3)
-    t1.metric("Attendu sous 4 semaines", euros_court(attendu_4), "TTC", **neutre, help=euros(attendu_4))
-    t2.metric("Attendu sous 12 semaines", euros_court(attendu_12),
-              f"sur {euros_court(pred['encours'])} d'encours", **neutre, help=euros(attendu_12))
-    ecart = pred["selon_echeances"] - attendu_12
-    t3.metric("Écart avec les échéances", euros_court(ecart), "que les échéances promettent en trop",
-              delta_color="off", delta_arrow="off",
-              help="Si on croyait les dates d'échéance, on attendrait ce montant en plus sur 12 semaines. "
-                   "C'est surtout l'argent des litiges et des gros retards.")
-
+    html(ui.section("05", "Prévisions", f"Situation au {pred['ref']:%d/%m/%Y} (dernière date du fichier). "
+                    "Calculé sur toutes les factures."))
+    html(ui.tuiles([
+        {"label": "Sous 4 semaines", "valeur": euros(attendu_4), "ton": "accent", "note": "encaissements attendus TTC"},
+        {"label": "Sous 12 semaines", "valeur": euros(attendu_12), "note": f"sur {euros(pred['encours'])} à encaisser"},
+        {"label": "Promis en trop", "valeur": euros(pred["selon_echeances"] - attendu_12), "ton": "alerte",
+         "note": "si l'on croyait les échéances"},
+    ]))
     treso = treso.assign(libelle=treso["debut"].dt.strftime("%d/%m"),
                          periode=treso["debut"].dt.strftime("%d/%m") + " au " + treso["fin"].dt.strftime("%d/%m"))
     fig = px.bar(treso, x="libelle", y="montant_ttc", custom_data=["periode", "semaine"])
-    fig.update_traces(marker_color=MARINE,
+    fig.update_traces(marker_color=ui.OCRE,
                       hovertemplate="Semaine %{customdata[1]} · du %{customdata[0]}"
                                     "<br>%{y:,.0f} € TTC attendus<extra></extra>")
     fig.update_yaxes(ticksuffix=" €")
-    st.caption("Chaque barre = 7 jours, à partir de la date indiquée. Montants TTC.")
-    afficher_graphique(fig, 320)
+    st.markdown("**Encaissements attendus, semaine par semaine** · chaque barre = 7 jours à partir de la date")
+    with st.container(key="dessin_prev"):
+        afficher_graphique(fig, 320)
 
     bt = pred["backtest"]
-    with st.expander("🧪 Est-ce fiable ? Test sur le passé"):
+    with st.expander("Est-ce fiable ? Test sur le passé"):
         if bt.empty:
             st.info("Pas assez d'historique dans ce fichier pour tester la prévision (il faut ~9 mois).")
         else:
-            resume = resume_backtest(bt).reset_index()
             st.markdown(f"On s'est replacé à **{bt['date_reference'].nunique()} dates passées**, on a prévu les "
-                        "12 semaines suivantes avec ce qu'on savait ce jour-là, puis comparé au réel. "
-                        "La méthode affichée est la **V2 probabiliste** : elle regarde comment chaque client "
-                        "a payé ses factures passées qui avaient déjà le même retard.")
-            st.dataframe(resume, hide_index=True, width="stretch", column_config={
+                        "12 semaines suivantes avec ce qu'on savait ce jour-là, puis comparé au réel.")
+            st.dataframe(resume_backtest(bt).reset_index(), hide_index=True, width="stretch", column_config={
                 "methode": "Méthode",
-                "erreur_4s": st.column_config.NumberColumn("Erreur sur 4 semaines", format="percent"),
-                "erreur_12s": st.column_config.NumberColumn("Erreur sur 12 semaines", format="percent"),
+                "erreur_4s": st.column_config.NumberColumn("Erreur à 4 semaines", format="percent"),
+                "erreur_12s": st.column_config.NumberColumn("Erreur à 12 semaines", format="percent"),
                 "erreur_hebdo": colonne_euros("Erreur moyenne par semaine"),
             })
 
-    # --- Risque de retard ---
-    st.subheader("⚠️ Factures pas encore échues : risque de retard")
+    html(ui.section("05b", "Risque de retard", "Factures pas encore échues : à relancer avant l'échéance."))
     risques = pred["risques"]
     if clients:
         risques = risques[risques["client"].isin(clients)]
     eleve = risques[risques["niveau"].str.contains("Élevé")]
-    p1, p2, p3 = st.columns(3)
-    p1.metric("Factures à venir", nombre(len(risques)), f"{euros_court(risques['montant_ttc'].sum())} TTC", **neutre)
-    p2.metric("Risque élevé", nombre(len(eleve)), f"{euros_court(eleve['montant_ttc'].sum())} TTC",
-              delta_color="inverse", delta_arrow="off", help="Probabilité de retard ≥ 70 %")
-    p3.metric("Part à risque élevé", pourcent(eleve["montant_ttc"].sum() / max(risques["montant_ttc"].sum(), 1)),
-              "du montant à venir", **neutre)
-    st.caption("Risque = règle métier V1 (part des factures passées du client payées en retard). "
-               "Le modèle V2 a été testé et ne fait pas mieux : on garde la règle la plus simple. "
-               "Idée : relancer dès maintenant les factures à risque élevé, avant l'échéance.")
-    st.dataframe(risques, hide_index=True, width="stretch", height=380, column_config={
-        "numero_facture": "Facture",
-        "client": "Client",
+    html(ui.tuiles([
+        {"label": "Factures à venir", "valeur": nombre(len(risques)), "note": f"{euros_court(risques['montant_ttc'].sum())} TTC"},
+        {"label": "Risque élevé", "valeur": nombre(len(eleve)), "ton": "alerte",
+         "note": f"{euros_court(eleve['montant_ttc'].sum())} TTC · probabilité ≥ 70 %"},
+    ]))
+    st.dataframe(risques, hide_index=True, width="stretch", height=360, column_config={
+        "numero_facture": "Facture", "client": "Client",
         "date_echeance": st.column_config.DateColumn("Échéance", format="DD/MM/YYYY"),
         "montant_ttc": colonne_euros("Montant TTC"),
-        "risque": st.column_config.ProgressColumn("Risque de retard", format="percent", min_value=0, max_value=1),
-        "niveau": "Niveau",
-        "pourquoi": "Pourquoi",
+        "risque": st.column_config.ProgressColumn("Risque", format="percent", min_value=0, max_value=1),
+        "niveau": "Niveau", "pourquoi": "Pourquoi",
     })
+    st.caption("Risque = part des factures passées du client payées en retard (règle V1). "
+               "Le modèle V2 a été testé et ne fait pas mieux : on garde la règle la plus simple.")
 
-# ----- 6. Assistant -----
+# =====================================================================
+# 06 · Simulateur « Et si… ? »
+# =====================================================================
+with onglets[6]:
+    html(ui.section("06", "Et si… ?", "Testez une décision avant de la prendre : la trésorerie se recalcule en direct."))
+    ouvertes = factures_ouvertes(df, pred["ref"])
+    dus = ouvertes.groupby("client")["montant_ttc"].sum().sort_values(ascending=False)
+    l1, l2, l3 = st.columns(3)
+    payeurs = l1.multiselect("Ces clients paient tout cette semaine", list(dus.index),
+                             format_func=lambda c: f"{c} ({euros_court(dus[c])})", placeholder="Choisir des clients")
+    semaines = l2.slider("Relancer plus tôt", 0, 4, 0, format="%d semaine(s)",
+                         help="Chaque paiement prévu arrive autant de semaines plus tôt.")
+    litiges = l3.slider("Litiges récupérés", 0, 100, 0, 5, format="%d %%",
+                        help="Part récupérée des factures échues depuis plus de 90 jours, à partir de la semaine 5.")
+    s = simulation(contenu, nom, date_ref, tuple(payeurs), semaines, litiges / 100)
+
+    def ecart(a, b):
+        d = a - b
+        return f"{'+' if d >= 0 else '−'}{euros(abs(d))} par rapport à la prévision"
+
+    html(ui.tuiles([
+        {"label": "Sous 4 semaines", "valeur": euros(s["scenario_4"]), "ton": "accent",
+         "note": ecart(s["scenario_4"], s["base_4"])},
+        {"label": "Sous 12 semaines", "valeur": euros(s["scenario_12"]), "ton": "accent",
+         "note": ecart(s["scenario_12"], s["base_12"])},
+        {"label": "Reste à encaisser", "valeur": euros(s["encours"] - s["scenario_12"]),
+         "note": "au-delà de 12 semaines, ou jamais"},
+    ]))
+    d = s["detail"].assign(libelle=lambda x: x["debut"].dt.strftime("%d/%m"))
+    fig = go.Figure()
+    fig.add_bar(x=d["libelle"], y=d["scenario"], name="Avec vos décisions", marker_color=ui.OCRE,
+                hovertemplate="Semaine du %{x}<br>Avec vos décisions : %{y:,.0f} €<extra></extra>")
+    fig.add_scatter(x=d["libelle"], y=d["base"], name="Prévision actuelle", mode="lines+markers",
+                    line=dict(color=ui.BLEU_PLAN, width=2, shape="hv"), marker=dict(size=8, color=ui.BLEU_PLAN,
+                    line=dict(color="#ffffff", width=2)),
+                    hovertemplate="Semaine du %{x}<br>Prévision actuelle : %{y:,.0f} €<extra></extra>")
+    fig.update_yaxes(ticksuffix=" €")
+    afficher_graphique(fig, 360, legende=True)
+    st.caption("Les montants ne dépassent jamais ce qui est réellement dû. Hypothèses détaillées dans src/simulation.py.")
+
+# =====================================================================
+# 07 · Assistant
+# =====================================================================
 SUGGESTIONS = ["Combien me doit Dupont BTP ?", "Qui dois-je relancer en priorité ?",
                "Combien va rentrer sous 4 semaines ?", "C'est quoi la balance âgée ?"]
 
@@ -467,18 +565,17 @@ def afficher_reponse(r) -> None:
                 st.caption("Sources : " + " · ".join(p.reference for p in r.passages))
 
 
-with onglets[5]:
+with onglets[7]:
+    html(ui.section("07", "Assistant", "Je ne calcule jamais moi-même : je choisis le bon calcul, puis je l'explique."))
     ctx_ia, base_doc = contexte_assistant(contenu, nom, date_ref)
     avec_ia = ia_disponible()
     if avec_ia:
         avec_ia = st.toggle(f"Reformuler avec l'IA locale ({MODELE})", value=True,
                             help="Plus naturel, mais 7 à 25 s par réponse sans carte graphique. "
-                                 "Les chiffres restent ceux du tableau de bord : un garde-fou rejette tout chiffre inventé.")
+                                 "Un garde-fou rejette tout chiffre inventé.")
     else:
-        st.info("⚡ **Version légère : réponses sans IA.** Les chiffres viennent directement du tableau de bord. "
-                "(Le modèle local Ollama n'est pas disponible ici.)")
-    st.caption("Je ne calcule jamais moi-même : je choisis le bon calcul du tableau de bord, puis je l'explique.")
-
+        st.info("Version légère : réponses sans IA. Les chiffres viennent directement du tableau de bord "
+                "(le modèle local Ollama n'est pas disponible ici).")
     historique = st.session_state.setdefault("discussion", [])
     cols = st.columns(len(SUGGESTIONS))
     question = None
@@ -486,13 +583,11 @@ with onglets[5]:
         if col.button(suggestion, width="stretch"):
             question = suggestion
     question = st.chat_input("Posez votre question sur vos factures…") or question
-
     if question:
         with st.spinner("Je cherche…" if not avec_ia else "Je cherche, puis je reformule (quelques secondes)…"):
             r = repondre_avec_ia(question, ctx_ia, base_doc) if avec_ia else repondre(question, ctx_ia, base_doc)
         historique.append((question, r))
-
-    for q, r in reversed(historique[-10:]):           # la plus récente en haut
+    for q, r in reversed(historique[-10:]):
         with st.chat_message("user"):
             st.markdown(q)
         with st.chat_message("assistant"):
@@ -501,18 +596,18 @@ with onglets[5]:
         st.session_state["discussion"] = []
         st.rerun()
 
-# ----- 7. Calculateur de gain -----
-with onglets[6]:
-    st.subheader("💶 Combien PME Copilot vous fait gagner ?")
-    st.caption("Estimation, pas une promesse : toutes les hypothèses sont modifiables ci-dessous.")
+# =====================================================================
+# 08 · Calculateur de gain
+# =====================================================================
+with onglets[8]:
+    html(ui.section("08", "Gain", "Estimation, pas une promesse : toutes les hypothèses sont modifiables."))
     e1, e2 = st.columns(2)
     heures = e1.number_input("Heures par mois passées sur les factures", min_value=0.0, max_value=500.0,
-                             value=20.0, step=1.0, help="Saisie, nettoyage du fichier, relances, tableaux, prévisions")
+                             value=20.0, step=1.0, help="Saisie, nettoyage, relances, tableaux, prévisions")
     cout = e2.number_input("Coût horaire chargé (€/h)", min_value=0.0, max_value=300.0, value=35.0, step=1.0,
                            help="Salaire + charges, ramené à l'heure (≈ 35 € pour un assistant comptable)")
-
     hyp = Hypotheses()
-    with st.expander("⚙️ Hypothèses (modifiables)"):
+    with st.expander("Hypothèses (modifiables)"):
         st.markdown("**Répartition de votre temps** (ramenée automatiquement à 100 %)")
         cols_rep = st.columns(2)
         for i, (cle, libelle) in enumerate(TACHES.items()):
@@ -530,23 +625,20 @@ with onglets[6]:
         hyp.taux_financement = t2.slider("Coût annuel de l'argent qui manque", 0.0, 15.0,
                                          hyp.taux_financement * 100, 0.5, format="%.1f %%",
                                          help="Découvert bancaire, affacturage…") / 100
-
     if sum(hyp.repartition.values()) == 0:
         st.warning("La répartition du temps est à 0 % partout : impossible de calculer.")
     else:
         g = calculer_gain(heures, cout, hyp, montant_en_retard=kpis["en_retard"]["montant_ttc"])
-        m1, m2, m3 = st.columns(3)
-        m1.metric("Temps gagné", f"{nombre(g['heures_mois'], 1)} h/mois",
-                  f"{nombre(g['jours_an'], 1)} jours par an", **neutre)
-        m2.metric("Économie sur le temps", euros_court(g["euros_an"]), "par an", **neutre,
-                  help=f"{nombre(g['heures_an'], 1)} h × {nombre(cout)} €/h")
-        m3.metric("Gain de trésorerie", euros_court(g["gain_tresorerie_an"]), "par an (estimation prudente)",
-                  **neutre, help=f"{euros(kpis['en_retard']['montant_ttc'])} en retard × "
-                                 f"{pourcent(hyp.baisse_retards)} × {nombre(hyp.taux_financement * 100, 1)} %")
-        st.markdown(f'<div class="chiffre-cle">≈ <b>{euros(g["total_an"])} par an</b> : '
-                    f'{nombre(g["heures_mois"], 1)} h libérées chaque mois '
-                    f'({pourcent(g["part_du_temps"])} du temps passé sur les factures).</div>',
-                    unsafe_allow_html=True)
+        html(f'<div class="phrase">≈ <em>{euros(g["total_an"])} par an</em>, et {nombre(g["heures_mois"], 1)} h '
+             f'libérées chaque mois.</div>')
+        html(ui.tuiles([
+            {"label": "Temps gagné", "valeur": f"{nombre(g['heures_mois'], 1)} h/mois", "ton": "ok",
+             "note": f"{nombre(g['jours_an'], 1)} jours par an"},
+            {"label": "Économie sur le temps", "valeur": euros(g["euros_an"]), "ton": "ok",
+             "note": f"par an ({nombre(g['heures_an'], 1)} h × {nombre(cout)} €/h)"},
+            {"label": "Gain de trésorerie", "valeur": euros(g["gain_tresorerie_an"]),
+             "note": "par an, estimation prudente"},
+        ]))
         st.dataframe(g["detail"], hide_index=True, width="stretch", column_config={
             "tache": "Tâche",
             "heures_avant": st.column_config.NumberColumn("Heures / mois", format="%.1f h"),
@@ -555,14 +647,15 @@ with onglets[6]:
             "heures_economisees": st.column_config.NumberColumn("Heures gagnées", format="%.1f h"),
         })
 
-# ----- 8. Données & export -----
-with onglets[7]:
-    st.markdown("CSV au format **Power BI français** : séparateur `;`, virgule décimale, UTF-8. "
-                "Colonnes ajoutées : `annee`, `mois`, `montant_ttc`, `jours_retard`, `est_en_retard`.")
+# =====================================================================
+# 09 · Données & export
+# =====================================================================
+with onglets[9]:
+    html(ui.section("09", "Données", "CSV au format Power BI français : séparateur « ; », virgule décimale, UTF-8."))
     b1, b2 = st.columns(2)
-    b1.download_button("⬇️ Télécharger tout le fichier nettoyé", data=to_powerbi_csv(df),
+    b1.download_button("Télécharger tout le fichier nettoyé", data=to_powerbi_csv(df),
                        file_name="factures_propres.csv", mime="text/csv", type="primary", width="stretch")
-    b2.download_button(f"⬇️ Télécharger la sélection ({nombre(len(vue))} factures)",
+    b2.download_button(f"Télécharger la sélection ({nombre(len(vue))} factures)",
                        data=to_powerbi_csv(vue), file_name="factures_selection.csv",
                        mime="text/csv", width="stretch", disabled=not filtre_actif)
     st.dataframe(vue, hide_index=True, width="stretch", height=420, column_config=format_dates())

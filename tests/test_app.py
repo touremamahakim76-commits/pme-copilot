@@ -40,10 +40,33 @@ def test_l_assistant_repond_sans_ia(app_sans_ia):
     assert any("104 426 €" in m.value for m in app_sans_ia.markdown)
 
 
+def textes(at) -> str:
+    """Tout le HTML affiché, espaces fines remplacées par des espaces normales."""
+    return " ".join(m.value for m in at.markdown).replace(" ", " ").replace(" ", " ")
+
+
 def test_onglet_gain(app_sans_ia):
-    labels = {m.label: m.value.replace(" ", " ") for m in app_sans_ia.metric}   # espaces fines -> espaces
-    assert labels["Temps gagné"] == "14,9 h/mois"                  # 20 h/mois par défaut (voir test_gain.py)
-    assert labels["Économie sur le temps"] == "6 258 €"
+    # Les chiffres sont dans des tuiles HTML animées : le vrai texte est dans aria-label
+    assert 'aria-label="14,9 h/mois"' in textes(app_sans_ia)       # 20 h/mois par défaut (voir test_gain.py)
+    assert 'aria-label="6 258 €"' in textes(app_sans_ia)
     app_sans_ia.number_input[0].set_value(40.0).run()               # on double les heures
-    labels = {m.label: m.value.replace(" ", " ") for m in app_sans_ia.metric}   # espaces fines -> espaces
-    assert labels["Temps gagné"] == "29,8 h/mois" and not app_sans_ia.exception
+    assert 'aria-label="29,8 h/mois"' in textes(app_sans_ia) and not app_sans_ia.exception
+
+
+def test_mode_histoire_avance_et_recommence(app_sans_ia):
+    app_sans_ia.session_state["etape"] = 0
+    suivant = next(b for b in app_sans_ia.button if b.label.startswith("Suivant"))
+    suivant.click().run()
+    assert app_sans_ia.session_state["etape"] == 1 and "combien nous doit-on" in textes(app_sans_ia)
+    app_sans_ia.session_state["etape"] = 4
+    app_sans_ia.run()
+    next(b for b in app_sans_ia.button if b.label == "Recommencer").click().run()
+    assert app_sans_ia.session_state["etape"] == 0 and not app_sans_ia.exception
+
+
+def test_simulateur_recalcule(app_sans_ia):
+    avant = textes(app_sans_ia)
+    assert 'aria-label="440 435 €"' in avant                        # sans levier = la prévision
+    choix = next(m for m in app_sans_ia.multiselect if m.label.startswith("Ces clients paient"))
+    choix.set_value(["Bâtir Lyon Est"]).run()
+    assert 'aria-label="624 289 €"' in textes(app_sans_ia) and not app_sans_ia.exception

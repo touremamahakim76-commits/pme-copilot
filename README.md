@@ -7,7 +7,7 @@ Projet portfolio Data & IA, construit en 7 briques. Démo : une PME du BTP, avec
 🔗 **Démo en ligne :** *bientôt disponible* <!-- remplacer par https://<votre-url>.streamlit.app/?demo=1 -->
 · 📖 **Présenter le projet :** [`docs/EXPLICATIONS.md`](docs/EXPLICATIONS.md)
 
-![Vue d'ensemble](docs/capture_vue_ensemble.png)
+![Lundi 8 h : le mode histoire](docs/capture_histoire.png)
 
 ---
 
@@ -24,11 +24,28 @@ Projet portfolio Data & IA, construit en 7 briques. Démo : une PME du BTP, avec
 
 *\*Les retards se calculent à la date du jour : 149 au 17/11/2026, et le nombre évolue avec le temps.*
 
-## Captures
+## L'interface : un tableau de bord de chantier, pas un tableau de bord générique
 
-| Retards et relances | Prédictions | Sur téléphone |
-|---|---|---|
-| ![Retards](docs/capture_retards.png) | ![Prédictions](docs/capture_predictions.png) | ![Mobile](docs/capture_mobile.png) |
+Une identité inspirée du BTP : béton, jaune signalisation, bandeau rubalise, typographie de panneau de chantier, sections numérotées comme sur un plan. Et surtout, une appli **dynamique** :
+
+| | |
+|---|---|
+| **00 · Lundi 8 h** | Un **mode histoire** en 5 écrans : le lundi matin du dirigeant, du fichier sale aux relances prêtes. Idéal pour une démo. |
+| **Chiffres animés** | Les montants défilent comme un compteur, les jauges se remplissent, la courbe de trésorerie se dessine. |
+| **06 · Et si… ?** | Un **simulateur** : « Et si Bâtir Lyon Est payait cette semaine ? », « Et si on relançait 2 semaines plus tôt ? ». La trésorerie se recalcule en direct. |
+| **04 · Clients** | Une **carte** des clients : taille = montant dû, couleur = part des factures payées en retard. |
+
+| Situation | Retards et relances |
+|---|---|
+| ![Situation](docs/capture_vue_ensemble.png) | ![Retards](docs/capture_retards.png) |
+
+| Simulateur « Et si… ? » | Carte des clients |
+|---|---|
+| ![Simulateur](docs/capture_simulateur.png) | ![Carte](docs/capture_carte.png) |
+
+| Prévisions | Sur téléphone |
+|---|---|
+| ![Prévisions](docs/capture_predictions.png) | ![Mobile](docs/capture_mobile.png) |
 
 Le même tableau de bord existe dans **Power BI**, avec les mêmes chiffres au centime près :
 
@@ -41,8 +58,8 @@ Démo sur téléphone : scannez [`docs/qr_demo.png`](docs/qr_demo.png).
 | # | Brique | Ce qu'elle fait | État |
 |---|---|---|---|
 | 1 | Nettoyage | Dates, montants, clients, doublons et statuts corrigés, avec un rapport qui compte tout | ✅ |
-| 2 | Tableau de bord | Streamlit (8 onglets, filtres, balance âgée) + Power BI (`.pbix`, 14 mesures DAX) | ✅ |
-| 3 | Machine learning | Risque de retard par facture (V0/V1/V2) + trésorerie sur 12 semaines, avec backtest et 30 cas de référence | ✅ |
+| 2 | Tableau de bord | Streamlit (10 onglets, filtres, balance âgée, carte, mode histoire) + Power BI (`.pbix`, 14 mesures DAX) | ✅ |
+| 3 | Machine learning | Risque de retard par facture (V0/V1/V2) + trésorerie sur 12 semaines, avec backtest et 30 cas de référence + simulateur « Et si… ? » | ✅ |
 | 4 | Assistant IA | Comprend la question → appelle le bon calcul → explique (RAG) → reformule avec un modèle **local**, sous garde-fou | ✅ |
 | 5 | Automatisation | Brouillons de relance, rapport hebdomadaire, alerte Telegram optionnelle, GitHub Actions | ✅ |
 | 6 | API et déploiement | FastAPI (`/health`, `/kpis`, `/retards`, `/assistant`), Docker, Streamlit Community Cloud | ✅ |
@@ -60,7 +77,7 @@ python -m venv .venv
 pip install -r requirements-dev.txt
 
 streamlit run app.py                 # appli : http://localhost:8501  (démo directe : /?demo=1)
-pytest                               # 157 tests
+pytest                               # 167 tests
 ```
 
 **IA locale (optionnelle) :** installez [Ollama](https://ollama.com), puis lancez `ollama pull qwen2.5:3b`. Sans Ollama, l'assistant fonctionne en **version légère** (réponses sans IA, chiffres identiques).
@@ -119,14 +136,16 @@ Détails, garanties (pas de fuite de données, découpage dans le temps) et limi
 - **Comparer à plus simple que soi.** Mon modèle de ML n'a pas battu une règle simple, alors j'ai gardé la règle.
 - **Se méfier des fuites de données et de la dérive.** Deux variables qui « vieillissaient » coûtaient 4 points au modèle.
 - **Une IA générative a besoin de garde-fous.** Le modèle a inventé un montant pendant les tests, et le garde-fou l'a bloqué. Moins on lui donne de chiffres, moins il se trompe.
+- **Une interface a une identité.** Le look « Streamlit par défaut » fait générique : une identité métier (chantier), des chiffres animés et un simulateur rendent la démo mémorable.
 - **Prévoir le mode dégradé.** Sans modèle d'IA en ligne, l'appli passe en version légère au lieu de planter.
-- **Les tests rendent courageux.** 157 tests permettent de modifier le code sans peur de casser une brique.
+- **Les tests rendent courageux.** 167 tests permettent de modifier le code sans peur de casser une brique.
 
 ## Structure du projet
 
 ```
 pme-copilot/
-├── app.py                      # appli Streamlit (affichage uniquement, 8 onglets, adaptée au téléphone)
+├── app.py                      # appli Streamlit (affichage uniquement, 10 onglets, adaptée au téléphone)
+├── interface/composants.py     # habillage « chantier » : styles, compteurs animés, tuiles
 ├── api/main.py                 # API FastAPI
 ├── src/
 │   ├── cleaning.py             # nettoyage : clean_invoices(df) -> (df, rapport)
@@ -139,9 +158,11 @@ pme-copilot/
 │   ├── rag.py                  # recherche documentaire (TF-IDF)
 │   ├── llm.py                  # modèle local (Ollama) + garde-fou
 │   ├── automatisation.py       # relances, rapport hebdo, Telegram
-│   └── gain.py                 # calculateur de gain
+│   ├── gain.py                 # calculateur de gain
+│   ├── simulation.py           # simulateur « Et si… ? »
+│   └── geo.py                  # carte des clients (positions fictives)
 ├── scripts/                    # génération des données, évaluations, relances, rapport, QR code
-├── tests/                      # 157 tests pytest
+├── tests/                      # 167 tests pytest
 ├── data/                       # données fictives, 30 cas et 30 questions de référence
 ├── powerbi/                    # rapport .pbix, thème, mesures DAX
 ├── docs/                       # explications, fiche du modèle, glossaire, déploiement, captures

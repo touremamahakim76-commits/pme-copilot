@@ -165,10 +165,30 @@ Ce document sert à **présenter le projet à l'oral** : entretien, soutenance o
 
 ---
 
+## L'interface : original et dynamique
+
+**Ce qui a été fait.** Une identité « chantier » plutôt que le look Streamlit par défaut : béton, jaune signalisation, bandeau rubalise, typographie de panneau, sections numérotées comme sur un plan, sans emojis. Quatre éléments dynamiques :
+- **Mode histoire « Lundi 8 h »** : 5 écrans qui racontent la matinée du dirigeant (fichier sale → combien on nous doit → qui appeler → combien va rentrer → relances prêtes).
+- **Chiffres animés** : les montants défilent comme un compteur (en CSS pur, sans JavaScript), les jauges se remplissent, la courbe de trésorerie se dessine.
+- **Simulateur « Et si… ? »** : trois leviers (un client paie tout, relancer plus tôt, récupérer des litiges), et la trésorerie se recalcule en direct. Sa logique est dans `src/simulation.py`, testée.
+- **Carte des clients** : taille du point = montant dû, couleur = part des factures payées en retard. Les positions sont fictives, comme les clients.
+
+**Pourquoi.** Un recruteur voit des dizaines de tableaux de bord identiques. Une identité liée au métier et une démo qu'on peut **manipuler** se retiennent. Le simulateur transforme une prévision en **aide à la décision**.
+
+**Exemple concret.** « Et si Bâtir Lyon Est payait tout cette semaine ? » → 624 289 € encaissés sous 4 semaines au lieu de 440 435 €, soit +183 854 €.
+
+**La phrase à dire.** « Le dirigeant ne regarde pas seulement des chiffres : il teste ses décisions. S'il relance tel client, il voit immédiatement l'effet sur sa trésorerie. »
+
+**Questions du recruteur.**
+1. *Le simulateur peut-il promettre plus que ce qui est dû ?* Non : chaque levier déplace ou récupère de l'argent réellement dû, et un test vérifie qu'on ne dépasse jamais l'encours.
+2. *Les animations ne ralentissent-elles pas l'appli ?* Non : ce sont des animations CSS, sans calcul. Elles sont désactivées automatiquement si l'utilisateur a demandé « moins d'animations » dans son système.
+
+---
+
 ## Ce que l'appli fait aussi
 
 - **Sur téléphone** (écran de 390 px) : cartes de chiffres deux par ligne, graphiques sans barre d'outils, tableaux qui défilent, boutons larges. Un QR code (`docs/qr_demo.png`) ouvre la démo.
-- **157 tests automatiques** vérifient le nettoyage, les indicateurs, le machine learning, l'assistant, l'API, les automatisations et le calcul du gain.
+- **167 tests automatiques** vérifient le nettoyage, les indicateurs, le machine learning, l'assistant, l'API, les automatisations, le simulateur, la carte et le calcul du gain.
 
 ---
 
