@@ -31,9 +31,9 @@ Précise que **toutes les données sont inventées**, générées par un script.
 
 ## Le chiffre clé (à dire tel quel)
 
-> « Sur 2 030 lignes, il en reste **1 861 propres**. On a supprimé **130 doublons**, corrigé **3 237 dates** et **1 212 montants**, et ramené **131 écritures de clients à 30 vrais clients**. Et surtout : **149 factures sont en retard, soit 826 000 € à relancer.** »
+> « Sur 2 030 lignes, il en reste **1 861 propres**. On a supprimé **130 doublons**, corrigé **3 237 dates** et **1 212 montants**, et ramené **131 écritures de clients à 30 vrais clients**. Et surtout : **115 factures sont en retard, soit 680 000 € à relancer.** »
 
-*(Les chiffres du retard dépendent de la date du jour. Vérifie-les dans l'app juste avant de tourner.)*
+*(La démo est calculée au 31/10/2026, date fixe : ces chiffres ne changent pas d'un jour à l'autre.)*
 
 ## 2:20 – 3:05 · Ce que j'ai appris
 

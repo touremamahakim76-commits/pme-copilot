@@ -23,7 +23,7 @@
 
 1. **(0:45)** Onglet **Vue d'ensemble** : 8,36 M€ de CA, 1,28 M€ d'encours, **seulement 43 % des factures payées à l'heure**.
 2. **(1:00)** Onglet **Retards**, avec la **balance âgée**. Explique les tranches : « 0 à 30 jours, c'est un oubli ; plus de 90 jours, c'est un risque d'impayé. »
-3. **(1:20)** **Clients à relancer** : Bâtir Lyon Est doit 190 000 €, avec des retards jusqu'à 450 jours.
+3. **(1:20)** **Clients à relancer** : Bâtir Lyon Est doit 175 000 € en retard, avec des retards jusqu'à 437 jours.
 4. **(1:35)** Dans la barre latérale, filtre sur **Bâtir Lyon Est** : tout se recalcule. Puis onglet **Clients** : il ne paie que **1,6 % de ses factures à l'heure**.
 
 ## 1:50 – 2:40 · Démo Power BI
@@ -34,9 +34,9 @@
 
 ## Le chiffre clé (à dire tel quel)
 
-> « Sur 1,28 million d'euros d'encours, **826 000 € sont déjà en retard**, dont **274 000 € depuis plus de 90 jours**. Et **seulement 43 % des factures sont payées à l'heure**. »
+> « Sur 1,28 million d'euros d'encours, **680 000 € sont déjà en retard**, dont **274 000 € depuis plus de 90 jours**. Et **seulement 43 % des factures sont payées à l'heure**. »
 
-*(Ces chiffres dépendent de la date du jour. Vérifie-les avec `controle_powerbi.py` juste avant de tourner.)*
+*(La démo est calculée au 31/10/2026, date fixe : `controle_powerbi.py` et Power BI affichent ces chiffres tous les jours.)*
 
 ## 2:40 – 3:10 · Ce que j'ai appris
 

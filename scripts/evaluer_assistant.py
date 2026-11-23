@@ -20,9 +20,7 @@ RACINE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RACINE))
 
 from src.assistant import preparer_contexte, repondre, repondre_avec_ia  # noqa: E402
-from src.cleaning import clean_invoices, load_invoices  # noqa: E402
-from src.export import FICHIER_DEMO  # noqa: E402
-from src.kpis import add_columns  # noqa: E402
+from src.export import charger_demo  # noqa: E402
 from src.llm import ollama_disponible  # noqa: E402
 from src.rag import charger_base  # noqa: E402
 
@@ -30,8 +28,8 @@ QUESTIONS = RACINE / "data" / "questions_reference.csv"
 
 
 def evaluer(avec_ia: bool = False) -> pd.DataFrame:
-    df, rapport = clean_invoices(load_invoices(FICHIER_DEMO))
-    ctx, base = preparer_contexte(add_columns(df), rapport), charger_base()
+    df, rapport = charger_demo(enrichi=True)
+    ctx, base = preparer_contexte(df, rapport), charger_base()
     cas = pd.read_csv(QUESTIONS, sep=";", keep_default_na=False)
     lignes = []
     for c in cas.itertuples():

@@ -10,19 +10,16 @@ import pytest
 
 from src import llm
 from src.assistant import preparer_contexte, repondre_avec_ia
-from src.cleaning import clean_invoices, load_invoices
-from src.export import FICHIER_DEMO
-from src.kpis import add_columns
+from src.export import charger_demo
 from src.rag import charger_base
 
-DATE = "2026-11-17"
-BASE = "Dupont BTP vous doit 104 426 € TTC, dont 60 009 € déjà en retard."
+BASE = "Dupont BTP vous doit 104 426 € TTC, dont 55 302 € déjà en retard."
 
 
 @pytest.fixture(scope="module")
 def ctx():
-    df, rapport = clean_invoices(load_invoices(FICHIER_DEMO), DATE)        # date fixe : chiffres stables
-    return preparer_contexte(add_columns(df, DATE), rapport)
+    df, rapport = charger_demo(enrichi=True)          # date fixe de la démo (31/10/2026) : chiffres stables
+    return preparer_contexte(df, rapport)
 
 
 def faux_modele(reponse):
@@ -39,15 +36,15 @@ def test_nombres_formes_comparables():
 def test_reformulation_fidele_acceptee():
     texte, statut = llm.reformuler("Combien ?", BASE, [],
                                    generateur=faux_modele("Le client Dupont BTP vous doit 104 426 € TTC, "
-                                                          "dont 60 009 € sont déjà en retard."))
+                                                          "dont 55 302 € sont déjà en retard."))
     assert statut == "ok" and "104 426" in texte
 
 
 def test_nombre_calcule_par_le_modele_rejete():
-    # 104 426 - 60 009 = 44 417 : le modèle a CALCULÉ -> interdit
+    # 104 426 - 55 302 = 49 124 : le modèle a CALCULÉ -> interdit
     texte, statut = llm.reformuler("Combien ?", BASE, [],
-                                   generateur=faux_modele("Dupont vous doit 104 426 €, dont 44 417 € pas encore en retard."))
-    assert texte is None and "44417" in statut
+                                   generateur=faux_modele("Dupont vous doit 104 426 €, dont 49 124 € pas encore en retard."))
+    assert texte is None and "49124" in statut
 
 
 def test_nombre_mal_recopie_rejete():
@@ -88,7 +85,7 @@ def test_assistant_garde_la_reponse_sans_ia_si_rejet(ctx):
 
 def test_assistant_utilise_la_reformulation_verifiee(ctx):
     r = repondre_avec_ia("Combien me doit Dupont BTP ?", ctx,
-                         generateur=faux_modele("Dupont BTP vous doit 104 426 € TTC, dont 60 009 € en retard."))
+                         generateur=faux_modele("Dupont BTP vous doit 104 426 € TTC, dont 55 302 € en retard."))
     assert r.mode.startswith("IA") and r.verification.startswith("✅")
 
 

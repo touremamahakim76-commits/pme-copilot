@@ -3,9 +3,7 @@
 import pytest
 
 from src.assistant import preparer_contexte, repondre
-from src.cleaning import clean_invoices, load_invoices
-from src.export import FICHIER_DEMO
-from src.kpis import add_columns
+from src.export import charger_demo
 from src.rag import charger_base, decouper_markdown, est_question_explication
 
 
@@ -16,8 +14,8 @@ def base():
 
 @pytest.fixture(scope="module")
 def ctx():
-    df, rapport = clean_invoices(load_invoices(FICHIER_DEMO))
-    return preparer_contexte(add_columns(df), rapport)
+    df, rapport = charger_demo(enrichi=True)
+    return preparer_contexte(df, rapport)
 
 
 def test_decoupage_par_section():

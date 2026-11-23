@@ -3,15 +3,14 @@
 import pandas as pd
 import pytest
 
-from src.cleaning import clean_invoices, load_invoices
-from src.export import FICHIER_DEMO
+from src.export import charger_demo
 from src.forecast import prevoir
 from src.simulation import simuler
 
 
 @pytest.fixture(scope="module")
 def demo():
-    df, _ = clean_invoices(load_invoices(FICHIER_DEMO))
+    df, _ = charger_demo()
     return df
 
 
@@ -60,8 +59,8 @@ def test_leviers_hors_limites(demo, kwargs):
 
 def test_tous_les_clients_de_demo_sont_sur_la_carte(demo):
     from src.geo import clients_sur_carte
-    from src.kpis import add_columns, synthese_clients
-    carte = clients_sur_carte(synthese_clients(add_columns(demo)))
+    from src.kpis import synthese_clients
+    carte = clients_sur_carte(synthese_clients(charger_demo(enrichi=True)[0]))
     assert len(carte) == 30                                             # 31 clients - « Client inconnu »
     assert carte["lat"].between(44.5, 46.5).all() and carte["taux_retard"].between(0, 1).all()
 

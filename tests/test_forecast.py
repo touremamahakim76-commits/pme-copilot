@@ -4,8 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.cleaning import clean_invoices, load_invoices
-from src.export import FICHIER_DEMO
+from src.export import charger_demo
 from src.forecast import (
     backtest, factures_ouvertes, historique_delais, prevoir, repartition, resume_backtest,
 )
@@ -34,7 +33,7 @@ def client_avec_historique(*cibles):
 
 @pytest.fixture(scope="module")
 def demo():
-    df, _ = clean_invoices(load_invoices(FICHIER_DEMO))
+    df, _ = charger_demo()
     return df
 
 

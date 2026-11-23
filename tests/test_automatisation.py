@@ -5,10 +5,10 @@ import pytest
 
 from src import automatisation as auto
 from src.cleaning import clean_invoices, load_invoices
-from src.export import FICHIER_DEMO
+from src.export import DATE_REFERENCE_DEMO, FICHIER_DEMO
 from src.kpis import add_columns, encours
 
-REF = "2026-10-31"
+REF = DATE_REFERENCE_DEMO
 
 
 @pytest.fixture(scope="module")

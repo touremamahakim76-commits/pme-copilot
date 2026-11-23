@@ -122,3 +122,18 @@ def test_csv_relu_comme_power_bi_donne_les_memes_chiffres(tmp_path):
     assert relu["Encours TTC"] == encours(df)
     assert relu["Taux payées à l'heure"] == taux_paiement_a_l_heure(df)
     assert relu["Retard plus de 90 j TTC"] == 0
+
+
+# ---------- Date fixe de la démo : appli et Power BI affichent les mêmes chiffres ----------
+
+def test_csv_power_bi_a_la_date_fixe_de_la_demo():
+    """data/factures_propres.csv (lu par Power BI) doit être celui du 31/10/2026 :
+    mêmes retards que l'appli, quel que soit le jour où on lance les tests."""
+    import pandas as pd
+    from src.export import FICHIER_PROPRE, charger_demo
+    csv = pd.read_csv(FICHIER_PROPRE, sep=";", decimal=",", encoding="utf-8-sig")
+    demo, _ = charger_demo(enrichi=True)
+    assert len(csv) == len(demo) == 1861
+    assert int(csv["est_en_retard"].sum()) == int(demo["est_en_retard"].sum()) == 115
+    # 679 814,71 € : quelques centimes d'écart possibles (le CSV arrondit chaque ligne)
+    assert csv.loc[csv["est_en_retard"] == 1, "montant_ttc"].sum() == pytest.approx(679814.71, abs=0.10)

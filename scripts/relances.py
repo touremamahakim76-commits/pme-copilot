@@ -4,7 +4,7 @@ Usage : python scripts/relances.py [--date AAAA-MM-JJ]
 Sortie : sorties/relances/<date>/<client>.txt
 
 AUCUN e-mail n'est envoyé : ce sont des brouillons à relire, puis à copier dans votre messagerie.
---date : date de référence pour calculer les retards (par défaut : aujourd'hui).
+--date : date de référence pour calculer les retards (par défaut : 31/10/2026, date fixe de la démo).
 """
 
 import argparse
@@ -14,17 +14,15 @@ from pathlib import Path
 RACINE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RACINE))
 
-import pandas as pd  # noqa: E402
-
 from src.automatisation import ecrire_brouillons, emails_relance, euros  # noqa: E402
 from src.cleaning import clean_invoices, load_invoices  # noqa: E402
-from src.export import FICHIER_DEMO  # noqa: E402
+from src.export import DATE_REFERENCE_DEMO, FICHIER_DEMO  # noqa: E402
 from src.kpis import add_columns  # noqa: E402
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Brouillons d'e-mails de relance")
-    parser.add_argument("--date", default=pd.Timestamp.today().date().isoformat())
+    parser.add_argument("--date", default=DATE_REFERENCE_DEMO)
     args = parser.parse_args()
 
     df, _ = clean_invoices(load_invoices(FICHIER_DEMO), args.date)

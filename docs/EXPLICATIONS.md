@@ -4,9 +4,9 @@ Ce document sert à **présenter le projet à l'oral** : entretien, soutenance o
 
 > **Le projet en une phrase :** une PME dépose son fichier de factures, l'outil le nettoie, affiche un tableau de bord, prévoit les retards et la trésorerie, répond aux questions en français et prépare les relances. Tout est gratuit, sans clé API, avec des données fictives.
 
-**La démo** est une PME du BTP fictive : 1 861 factures, 31 clients, 8 357 364,03 € de chiffre d'affaires HT, 1 277 851,18 € encore à encaisser, 149 factures en retard.
+**La démo** est une PME du BTP fictive : 1 861 factures, 31 clients, 8 357 364,03 € de chiffre d'affaires HT, 1 277 851,18 € encore à encaisser, 115 factures en retard (679 814,71 €).
 
-*Les retards sont calculés à la date du jour. Les chiffres « en retard » ci-dessus correspondent au 17/11/2026, et l'appli peut en afficher d'autres un autre jour. Le CA et l'encours, eux, ne bougent pas.*
+*La démo utilise une **date de référence fixe : le 31/10/2026**, date de l'export du fichier. L'appli, Power BI, l'assistant, l'API, les scripts et les tests affichent donc exactement les mêmes chiffres, quel que soit le jour. Seul un fichier importé par l'utilisateur est calculé à la date du jour.*
 
 ---
 
@@ -38,7 +38,7 @@ Ce document sert à **présenter le projet à l'oral** : entretien, soutenance o
 - **Power BI en plus** : c'est l'outil que les entreprises utilisent vraiment, donc je montre que je sais m'en servir.
 - **Python calcule, Power BI affiche** : les règles métier (« en retard », « plus de 90 jours ») sont écrites une seule fois en Python et testées. Un script vérifie que Power BI trouve les mêmes chiffres au centime.
 
-**Exemple concret.** Encours de 1,28 M€, dont 826 205 € en retard et 273 966 € depuis plus de 90 jours. Seulement 43 % des factures sont payées à l'heure. Le premier client à relancer est Bâtir Lyon Est, qui doit 190 676 €.
+**Exemple concret.** Encours de 1,28 M€, dont 679 815 € en retard et 273 966 € depuis plus de 90 jours. Seulement 43 % des factures sont payées à l'heure. Le premier client à relancer est Bâtir Lyon Est, qui doit 175 423 € en retard.
 
 **La phrase à dire.** « J'ai fait le même tableau de bord en Python et en Power BI, et j'ai prouvé qu'ils donnent les mêmes chiffres au centime près. »
 
@@ -87,7 +87,7 @@ Ce document sert à **présenter le projet à l'oral** : entretien, soutenance o
 - **Un mode « sans IA »** : l'assistant marche partout, même en ligne où il n'y a pas de modèle.
 - **Un RAG avec TF-IDF** plutôt que des « embeddings » : c'est gratuit, instantané, sans modèle à télécharger, et suffisant pour une petite documentation.
 
-**Exemple concret.** « Combien me doit Dupont BTP ? » → « Dupont BTP vous doit 104 426 € TTC, dont 60 009 € déjà en retard. » Pendant les tests, le modèle a inventé « 720 628 » : le garde-fou l'a rejeté, et c'est la réponse sans IA qui s'est affichée. Sur 30 questions de référence, l'assistant répond juste à **30 sur 30**, avec ou sans IA.
+**Exemple concret.** « Combien me doit Dupont BTP ? » → « Dupont BTP vous doit 104 426 € TTC, dont 55 302 € déjà en retard. » Pendant les tests, le modèle a inventé « 720 628 » : le garde-fou l'a rejeté, et c'est la réponse sans IA qui s'est affichée. Sur 30 questions de référence, l'assistant répond juste à **30 sur 30**, avec ou sans IA.
 
 **La phrase à dire.** « Mon IA ne calcule rien : le code calcule, l'IA explique, et un garde-fou rejette toute réponse qui contient un chiffre inventé. »
 
@@ -154,8 +154,8 @@ Ce document sert à **présenter le projet à l'oral** : entretien, soutenance o
 
 **Exemple concret.** Pour 20 h par mois à 35 €/h :
 - **14,9 h gagnées par mois**, soit 25,5 jours par an et **6 258 €/an** ;
-- plus 4 131 €/an de trésorerie (826 205 € en retard × 10 % de retards en moins × 5 % de coût de financement) ;
-- soit **environ 10 389 € par an au total**. Le calcul est vérifié par un test.
+- plus 3 399 €/an de trésorerie (679 815 € en retard × 10 % de retards en moins × 5 % de coût de financement) ;
+- soit **environ 9 657 € par an au total**. Le calcul est vérifié par un test.
 
 **La phrase à dire.** « Pour une PME qui passe 20 heures par mois sur ses factures, l'outil libère environ 15 heures par mois, et toutes les hypothèses sont modifiables. »
 
@@ -188,7 +188,7 @@ Ce document sert à **présenter le projet à l'oral** : entretien, soutenance o
 ## Ce que l'appli fait aussi
 
 - **Sur téléphone** (écran de 390 px) : cartes de chiffres deux par ligne, graphiques sans barre d'outils, tableaux qui défilent, boutons larges. Un QR code (`docs/qr_demo.png`) ouvre la démo.
-- **167 tests automatiques** vérifient le nettoyage, les indicateurs, le machine learning, l'assistant, l'API, les automatisations, le simulateur, la carte et le calcul du gain.
+- **176 tests automatiques** vérifient le nettoyage, les indicateurs, le machine learning, l'assistant, l'API, les automatisations, le simulateur, la carte et le calcul du gain.
 
 ---
 

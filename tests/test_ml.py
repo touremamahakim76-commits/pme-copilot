@@ -6,8 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.cleaning import clean_invoices, load_invoices
-from src.export import FICHIER_DEMO
+from src.export import charger_demo
 from src.features import (
     CIBLE, VARIABLES, cible, construire_dataset, date_arrete, date_coupure_auto, decoupage_temporel,
     historique_client,
@@ -29,7 +28,7 @@ def factures(*lignes):
 
 @pytest.fixture(scope="module")
 def demo():
-    df, _ = clean_invoices(load_invoices(FICHIER_DEMO))
+    df, _ = charger_demo()
     return df, construire_dataset(df)
 
 

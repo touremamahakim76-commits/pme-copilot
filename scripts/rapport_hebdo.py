@@ -1,7 +1,7 @@
 """Rapport hebdomadaire des KPIs (texte), avec alerte Telegram optionnelle.
 
 Usage :
-    python scripts/rapport_hebdo.py                 semaine qui se termine à la dernière date du fichier
+    python scripts/rapport_hebdo.py                 semaine qui se termine le 31/10/2026 (date fixe de la démo)
     python scripts/rapport_hebdo.py --fin 2026-10-24
     python scripts/rapport_hebdo.py --telegram      envoie aussi sur Telegram SI configuré (.env)
 
@@ -17,10 +17,7 @@ RACINE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RACINE))
 
 from src.automatisation import charger_env, envoyer_telegram, kpis_semaine, rapport_hebdo  # noqa: E402
-from src.cleaning import clean_invoices, load_invoices  # noqa: E402
-from src.export import FICHIER_DEMO  # noqa: E402
-from src.features import date_arrete  # noqa: E402
-from src.kpis import add_columns  # noqa: E402
+from src.export import DATE_REFERENCE_DEMO, charger_demo  # noqa: E402
 
 
 def main() -> None:
@@ -29,11 +26,8 @@ def main() -> None:
     parser.add_argument("--telegram", action="store_true", help="envoyer sur Telegram si configuré")
     args = parser.parse_args()
 
-    brut = load_invoices(FICHIER_DEMO)
-    df, _ = clean_invoices(brut)
-    fin = args.fin or date_arrete(df).date().isoformat()
-    df, _ = clean_invoices(brut, fin)                  # retards calculés à la date du rapport
-    df = add_columns(df, fin)
+    fin = args.fin or DATE_REFERENCE_DEMO
+    df, _ = charger_demo(enrichi=True, date_reference=fin)     # retards calculés à la date du rapport
 
     texte = rapport_hebdo(df, fin)
     print(texte)

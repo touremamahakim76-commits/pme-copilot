@@ -16,13 +16,13 @@ Projet portfolio Data & IA, construit en 7 briques. Démo : une PME du BTP, avec
 | | |
 |---|---|
 | 🧹 Nettoyage | **2 030 lignes sales → 1 861 propres** : 130 doublons supprimés, 3 237 dates et 1 212 montants corrigés, 131 écritures de clients ramenées à 30 clients |
-| 📈 Tableau de bord | **8 357 364 € de CA HT**, **1 277 851 € d'encours**, 149 factures en retard*, seulement **43 % payées à l'heure** |
+| 📈 Tableau de bord | **8 357 364 € de CA HT**, **1 277 851 € d'encours**, **115 factures en retard (679 815 €)**\*, seulement **43 % payées à l'heure** |
 | 🔮 Prédictions | **887 186 € attendus sur 12 semaines** (et non 1,28 M€) · prévision testée sur le passé : **2,4 % d'erreur** contre 31 % en se fiant aux échéances |
 | 💬 Assistant | **30 questions de référence sur 30 justes**, avec ou sans IA · aucun chiffre inventé (garde-fou) |
 | ✉️ Automatisation | 21 brouillons de relance au ton adapté, rapport hebdomadaire automatique |
-| 💶 Gain | 20 h/mois sur les factures → **14,9 h gagnées par mois, ≈ 10 400 €/an** (hypothèses modifiables) |
+| 💶 Gain | 20 h/mois sur les factures → **14,9 h gagnées par mois, ≈ 9 650 €/an** (hypothèses modifiables) |
 
-*\*Les retards se calculent à la date du jour : 149 au 17/11/2026, et le nombre évolue avec le temps.*
+*\*La démo est calculée à une **date de référence fixe : le 31/10/2026**, date de l'export du fichier. Appli, Power BI, assistant, API, scripts et tests affichent donc les mêmes chiffres, quel que soit le jour. Un fichier importé, lui, est calculé à la date du jour.*
 
 ## L'interface : un tableau de bord de chantier, pas un tableau de bord générique
 
@@ -77,7 +77,7 @@ python -m venv .venv
 pip install -r requirements-dev.txt
 
 streamlit run app.py                 # appli : http://localhost:8501  (démo directe : /?demo=1)
-pytest                               # 167 tests
+pytest                               # 176 tests
 ```
 
 **IA locale (optionnelle) :** installez [Ollama](https://ollama.com), puis lancez `ollama pull qwen2.5:3b`. Sans Ollama, l'assistant fonctionne en **version légère** (réponses sans IA, chiffres identiques).
@@ -138,7 +138,7 @@ Détails, garanties (pas de fuite de données, découpage dans le temps) et limi
 - **Une IA générative a besoin de garde-fous.** Le modèle a inventé un montant pendant les tests, et le garde-fou l'a bloqué. Moins on lui donne de chiffres, moins il se trompe.
 - **Une interface a une identité.** Le look « Streamlit par défaut » fait générique : une identité métier (chantier), des chiffres animés et un simulateur rendent la démo mémorable.
 - **Prévoir le mode dégradé.** Sans modèle d'IA en ligne, l'appli passe en version légère au lieu de planter.
-- **Les tests rendent courageux.** 167 tests permettent de modifier le code sans peur de casser une brique.
+- **Les tests rendent courageux.** 176 tests permettent de modifier le code sans peur de casser une brique.
 
 ## Structure du projet
 
@@ -162,7 +162,7 @@ pme-copilot/
 │   ├── simulation.py           # simulateur « Et si… ? »
 │   └── geo.py                  # carte des clients (positions fictives)
 ├── scripts/                    # génération des données, évaluations, relances, rapport, QR code
-├── tests/                      # 167 tests pytest
+├── tests/                      # 176 tests pytest
 ├── data/                       # données fictives, 30 cas et 30 questions de référence
 ├── powerbi/                    # rapport .pbix, thème, mesures DAX
 ├── docs/                       # explications, fiche du modèle, glossaire, déploiement, captures

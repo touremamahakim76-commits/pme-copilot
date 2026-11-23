@@ -6,9 +6,7 @@ import pytest
 from src.assistant import (
     detecter_intention, euros, preparer_contexte, repondre_faits, trouver_client, trouver_facture,
 )
-from src.cleaning import clean_invoices, load_invoices
-from src.export import FICHIER_DEMO
-from src.kpis import add_columns
+from src.export import charger_demo
 
 CLIENTS = ["Dupont BTP", "Martin Construction", "Mairie de Saint-Priest", "SARL Moreau & Fils",
            "Rénov'Habitat", "Groupe Habitat Alpin", "Bâtir Lyon Est", "Camping Les Pins"]
@@ -16,8 +14,8 @@ CLIENTS = ["Dupont BTP", "Martin Construction", "Mairie de Saint-Priest", "SARL 
 
 @pytest.fixture(scope="module")
 def ctx():
-    df, rapport = clean_invoices(load_invoices(FICHIER_DEMO))
-    return preparer_contexte(add_columns(df), rapport)
+    df, rapport = charger_demo(enrichi=True)
+    return preparer_contexte(df, rapport)
 
 
 # ---------- Comprendre la question ----------

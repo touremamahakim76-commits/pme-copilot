@@ -4,8 +4,8 @@ Lancement :  uvicorn api.main:app --reload
 Documentation interactive :  http://localhost:8000/docs
 
 Mêmes fonctions que l'appli Streamlit (src/) : l'API ne recalcule rien elle-même.
-Données : le fichier de démo (fictif). Date de référence des retards : aujourd'hui,
-ou la variable d'environnement PME_DATE_REFERENCE (AAAA-MM-JJ) pour des résultats reproductibles.
+Données : le fichier de démo (fictif). Date de référence des retards : 31/10/2026, la date fixe
+de la démo (mêmes chiffres que l'appli et Power BI). Variable PME_DATE_REFERENCE pour en changer.
 """
 
 from __future__ import annotations
@@ -13,14 +13,12 @@ from __future__ import annotations
 import os
 from functools import lru_cache
 
-import pandas as pd
 from fastapi import FastAPI, Query
 from pydantic import BaseModel, Field
 
 from src.assistant import preparer_contexte, repondre, repondre_avec_ia
-from src.cleaning import clean_invoices, load_invoices
-from src.export import FICHIER_DEMO
-from src.kpis import add_columns, balance_agee, compute_kpis
+from src.export import DATE_REFERENCE_DEMO, charger_demo
+from src.kpis import balance_agee, compute_kpis
 from src.llm import MODELE, ollama_disponible
 from src.rag import charger_base
 
@@ -33,14 +31,13 @@ app = FastAPI(
 
 
 def date_reference() -> str:
-    return os.environ.get("PME_DATE_REFERENCE") or pd.Timestamp.today().date().isoformat()
+    return os.environ.get("PME_DATE_REFERENCE") or DATE_REFERENCE_DEMO
 
 
 @lru_cache(maxsize=4)
 def donnees(date_ref: str):
     """Nettoyage + indicateurs + contexte de l'assistant, calculés une fois par date."""
-    df, rapport = clean_invoices(load_invoices(FICHIER_DEMO), date_ref)
-    df = add_columns(df, date_ref)
+    df, rapport = charger_demo(enrichi=True, date_reference=date_ref)
     return df, compute_kpis(df), preparer_contexte(df, rapport), charger_base()
 
 

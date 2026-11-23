@@ -20,8 +20,7 @@ import pandas as pd
 RACINE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RACINE))
 
-from src.cleaning import clean_invoices, load_invoices  # noqa: E402
-from src.export import FICHIER_DEMO  # noqa: E402
+from src.export import charger_demo  # noqa: E402
 from src.features import CIBLE, construire_dataset, date_coupure_auto  # noqa: E402
 
 SORTIE = RACINE / "data" / "cas_reference.csv"
@@ -37,7 +36,7 @@ def choisir(candidats: pd.DataFrame, n: int = 10) -> pd.DataFrame:
 
 
 def main() -> None:
-    df, _ = clean_invoices(load_invoices(FICHIER_DEMO))
+    df, _ = charger_demo()
     ds = construire_dataset(df)
     test = ds[ds[CIBLE].notna() & (ds["date_facture"] >= date_coupure_auto(ds))]
     test = test[test["client"] != "Client inconnu"]             # historique non fiable

@@ -15,8 +15,7 @@ import pandas as pd
 RACINE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RACINE))
 
-from src.cleaning import clean_invoices, load_invoices  # noqa: E402
-from src.export import FICHIER_DEMO  # noqa: E402
+from src.export import charger_demo  # noqa: E402
 from src.features import construire_dataset, date_arrete, date_coupure_auto, decoupage_temporel  # noqa: E402
 from src.model import comparer_versions, evaluer_cas_reference, importance_variables  # noqa: E402
 
@@ -26,7 +25,7 @@ pd.set_option("display.max_columns", None)
 
 
 def main() -> None:
-    df, _ = clean_invoices(load_invoices(FICHIER_DEMO))
+    df, _ = charger_demo()
     ds = construire_dataset(df)
     coupure = date_coupure_auto(ds)
     train, test = decoupage_temporel(ds, coupure)

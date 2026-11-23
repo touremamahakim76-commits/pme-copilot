@@ -20,10 +20,12 @@ Le kit est dans [`powerbi/`](../powerbi) :
 
 ```powershell
 .venv\Scripts\activate
-python -m src.export                  # régénère data/factures_propres.csv
+python -m src.export                  # régénère data/factures_propres.csv (retards au 31/10/2026)
 python scripts/controle_powerbi.py    # affiche les valeurs que Power BI doit trouver
 ```
 Garde la sortie de la 2e commande sous les yeux.
+
+**Date de référence fixe.** Les retards de la démo sont calculés au **31/10/2026**, la date de l'export du fichier, et pas à la date du jour. Power BI, l'appli Streamlit, l'assistant et l'API affichent donc les mêmes chiffres tous les jours : **115 factures en retard pour 679 814,71 €**. Si ton rapport affiche encore un autre nombre (par exemple 149), c'est qu'il utilise un ancien CSV : **Accueil → Actualiser**.
 
 ## 1. Importer le CSV
 

@@ -76,3 +76,10 @@ def test_messages_de_confidentialite(app_sans_ia):
     legendes = " ".join(c.value for c in app_sans_ia.caption)
     assert "Votre fichier est traité le temps de la session et n'est pas conservé." in legendes
     assert "Pour tester, utilisez des données fictives ou anonymisées." in legendes
+
+
+def test_demo_a_date_fixe_memes_chiffres_que_power_bi(app_sans_ia):
+    """La démo est calculée au 31/10/2026, quel que soit le jour : 115 factures en retard, 679 815 €."""
+    t = textes(app_sans_ia)
+    assert "Situation et retards au 31/10/2026" in t
+    assert 'aria-label="115"' in t and 'aria-label="679 815 €"' in t

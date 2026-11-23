@@ -15,8 +15,7 @@ import pandas as pd
 RACINE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RACINE))
 
-from src.cleaning import clean_invoices, load_invoices  # noqa: E402
-from src.export import FICHIER_DEMO  # noqa: E402
+from src.export import charger_demo  # noqa: E402
 from src.features import date_arrete  # noqa: E402
 from src.forecast import backtest, prevoir, resume_backtest  # noqa: E402
 
@@ -25,7 +24,7 @@ pd.set_option("display.max_columns", None)
 
 
 def main() -> None:
-    df, _ = clean_invoices(load_invoices(FICHIER_DEMO))
+    df, _ = charger_demo()
     bt = backtest(df)
     print(f"Backtest sur {bt['date_reference'].nunique()} dates "
           f"({bt['date_reference'].min()} -> {bt['date_reference'].max()})\n")

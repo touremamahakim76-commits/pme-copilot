@@ -9,14 +9,14 @@ def test_exemple_chiffre():
     """20 h/mois à 35 €/h, hypothèses par défaut :
     nettoyage 8 h × 80 % = 6,4 h · relances 5 h × 60 % = 3 h · reporting 5 h × 90 % = 4,5 h
     · prévision 2 h × 50 % = 1 h  ->  14,9 h/mois, 178,8 h/an, 6 258 €/an.
-    Trésorerie : 826 204,73 € en retard × 10 % × 5 % = 4 131,02 €/an."""
-    g = calculer_gain(20, 35, montant_en_retard=826_204.73)
+    Trésorerie (démo au 31/10/2026) : 679 814,71 € en retard × 10 % × 5 % = 3 399,07 €/an."""
+    g = calculer_gain(20, 35, montant_en_retard=679_814.71)
     assert g["detail"]["heures_economisees"].tolist() == [6.4, 3.0, 4.5, 1.0]
     assert g["heures_mois"] == 14.9 and g["heures_an"] == 178.8
     assert g["jours_an"] == 25.5                                   # 178,8 h / 7 h
     assert g["euros_mois"] == 521.5 and g["euros_an"] == 6258.0
-    assert g["gain_tresorerie_an"] == 4131.02
-    assert g["total_an"] == 10389.02
+    assert g["gain_tresorerie_an"] == 3399.07
+    assert g["total_an"] == 9657.07
     assert g["part_du_temps"] == 0.745
 
 

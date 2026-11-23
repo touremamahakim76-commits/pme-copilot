@@ -18,7 +18,7 @@ from interface.confidentialite import empreinte, memo_session, oublier
 from src.assistant import preparer_contexte, repondre, repondre_avec_ia
 from src.automatisation import emails_relance
 from src.cleaning import clean_invoices, load_invoices, normaliser_numero
-from src.export import FICHIER_DEMO, to_powerbi_csv
+from src.export import DATE_REFERENCE_DEMO, FICHIER_DEMO, to_powerbi_csv
 from src.features import construire_dataset, date_arrete
 from src.forecast import backtest, factures_ouvertes, prevoir, resume_backtest
 from src.gain import TACHES, Hypotheses, calculer_gain
@@ -211,7 +211,9 @@ if fichier is None and not st.session_state.get("demo"):
             "client, date_facture, date_echeance, date_paiement, montant_ht, tva, statut.")
     st.stop()
 
-date_ref = pd.Timestamp.today().normalize().date().isoformat()
+# Démo : date de référence FIXE (31/10/2026, date de l'export) -> mêmes chiffres que Power BI, tous les jours.
+# Fichier importé : les retards sont calculés à la date du jour.
+date_ref = DATE_REFERENCE_DEMO if est_demo else pd.Timestamp.today().normalize().date().isoformat()
 
 
 def selon_source(cle: str, fonction_demo, fonction, *args):
@@ -238,8 +240,9 @@ pred = selon_source("predire", demo_predire, calc_predire, df)
 tout = selon_source("kpis", demo_kpis, calc_kpis, df)
 # En-tête mis à jour dès que les données sont lues (aussi au tout premier dépôt de fichier)
 source = "Démo BTP · données fictives" if est_demo else f"Fichier : {nom} · non conservé"
-zone_entete.markdown(ui.entete(source, f"Situation au {pred['ref']:%d/%m/%Y} · retards au "
-                                       f"{pd.Timestamp(date_ref):%d/%m/%Y}"), unsafe_allow_html=True)
+dates = (f"Situation et retards au {pd.Timestamp(date_ref):%d/%m/%Y}" if est_demo
+         else f"Situation au {pred['ref']:%d/%m/%Y} · retards au {pd.Timestamp(date_ref):%d/%m/%Y}")
+zone_entete.markdown(ui.entete(source, dates), unsafe_allow_html=True)
 
 # ---------- Filtres (barre latérale) ----------
 
