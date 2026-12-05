@@ -706,3 +706,8 @@ with onglets[9]:
                        data=to_powerbi_csv(vue), file_name="factures_selection.csv",
                        mime="text/csv", width="stretch", disabled=not filtre_actif)
     st.dataframe(vue, hide_index=True, width="stretch", height=420, column_config=format_dates())
+
+# ---------- Pied de page ----------
+st.divider()
+st.caption("Projet de démonstration · entreprise et données fictives · aucune donnée réelle · "
+           "code sur GitHub : touremamahakim76-commits/pme-copilot")

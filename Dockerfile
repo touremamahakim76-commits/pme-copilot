@@ -1,7 +1,7 @@
 # Image unique pour l'appli Streamlit ET l'API FastAPI (la commande change dans docker-compose.yml).
 # Construire :  docker build -t pme-copilot .
 # Lancer l'appli : docker run -p 8501:8501 pme-copilot
-FROM python:3.11-slim
+FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

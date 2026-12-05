@@ -9,3 +9,7 @@ font = "sans serif"
 
 [browser]
 gatherUsageStats = false
+
+[server]
+# Lien public : un fichier importé ne peut pas dépasser 10 Mo (protège la mémoire du serveur gratuit)
+maxUploadSize = 10

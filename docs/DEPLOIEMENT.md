@@ -53,7 +53,7 @@ Prérequis : le projet est sur GitHub, dans un dépôt **public**.
    - **Branch** : `main`
    - **Main file path** : `app.py`
    - **App URL** : par exemple `pme-copilot-demo` (ce sera `https://pme-copilot-demo.streamlit.app`)
-4. **Advanced settings** → **Python version** : 3.11 ou plus. Ne mettez **aucun secret** : l'appli n'en a pas besoin.
+4. **Advanced settings** → **Python version** : **3.13** (celle des tests). Ne mettez **aucun secret** : l'appli n'en a pas besoin.
 5. Cliquer sur **Deploy**. La première installation prend 3 à 5 minutes.
 6. Tester `https://<votre-url>.streamlit.app/?demo=1` : la démo s'ouvre directement.
 7. Dans l'onglet 💬 Assistant, vérifier le message « ⚡ Version légère : réponses sans IA ».
@@ -62,6 +62,7 @@ Ensuite :
 - Chaque `git push` sur `main` met l'appli à jour automatiquement.
 - Mettre le lien dans le README (ligne « Démo en ligne »), puis régénérer le QR code :
   `python scripts/generer_qr.py https://<votre-url>.streamlit.app/?demo=1`
+- Protections déjà en place pour un lien public : fichier importé limité à **10 Mo** (`.streamlit/config.toml`), jamais écrit sur le disque, versions des bibliothèques fixées dans `requirements.txt`.
 - Une appli gratuite sans visite pendant quelques jours « s'endort ». Le premier visiteur clique sur « Yes, get this app back up » et attend environ 30 secondes. Ouvrez-la vous-même avant un entretien.
 
 ## 4. Le rapport hebdomadaire automatique (GitHub Actions)

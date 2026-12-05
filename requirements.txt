@@ -1,11 +1,12 @@
 # Dépendances pour FAIRE TOURNER le projet (appli Streamlit, API, scripts).
 # Utilisé par Streamlit Community Cloud, Docker et GitHub Actions.
+# Versions FIXÉES = celles avec lesquelles les tests passent (Python 3.13).
 # Le modèle de langage local (Ollama) est optionnel et s'installe à part : voir docs/DEPLOIEMENT.md
-pandas>=2.2
-numpy>=1.26
-openpyxl>=3.1
-streamlit>=1.40
-plotly>=5.24
-scikit-learn>=1.5
-fastapi>=0.115
-uvicorn>=0.30
+pandas==3.1.1
+numpy==2.5.5
+openpyxl==3.1.5
+streamlit==1.67.0
+plotly==7.1.0
+scikit-learn==1.9.1
+fastapi==0.163.1
+uvicorn==0.54.0

@@ -40,7 +40,7 @@ CLIENTS = [
     ("Collège Jean Moulin", 6, "moyen"),
     ("Promogim Villeurbanne", 6, "bon"),
     ("Carrelages Petit", 5, "moyen"),
-    ("Syndic Foncia Confluence", 5, "mauvais"),
+    ("Syndic Saône Confluence", 5, "mauvais"),
     ("Menuiserie Lambert", 4, "bon"),
     ("Hôtel Bellecour", 4, "moyen"),
     ("Peinture Rousseau", 4, "bon"),

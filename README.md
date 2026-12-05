@@ -67,7 +67,7 @@ Démo sur téléphone : scannez [`docs/qr_demo.png`](docs/qr_demo.png).
 
 ## Installation
 
-Prérequis : Python 3.11 ou plus récent.
+Prérequis : Python 3.12 ou plus récent (testé en 3.13).
 
 ```bash
 git clone https://github.com/touremamahakim76-commits/pme-copilot.git
@@ -183,5 +183,5 @@ Un fichier déposé dans l'appli **n'est jamais écrit sur le disque ni journali
 
 ## Stack
 
-Python 3.11+ · pandas · scikit-learn · Streamlit · Plotly · FastAPI · Ollama (qwen2.5:3b, local) · pytest · Docker · GitHub Actions · Power BI Desktop (DAX).
+Python 3.13 · pandas · scikit-learn · Streamlit · Plotly · FastAPI · Ollama (qwen2.5:3b, local) · pytest · Docker · GitHub Actions · Power BI Desktop (DAX).
 Outils gratuits uniquement : aucune clé API, aucune donnée réelle.
