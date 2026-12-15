@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 RACINE = Path(__file__).resolve().parent.parent
 SORTIE = RACINE / "docs" / "qr_demo.png"
-LIEN_PROVISOIRE = "https://pme-copilot.streamlit.app/?demo=1"
+LIEN_PROVISOIRE = "https://pme-copilot-qgmajf2ewyjqce2fofnryb.streamlit.app/?demo=1"
 MARINE = "#1f3a5f"
 
 

@@ -4,7 +4,7 @@
 
 Projet portfolio Data & IA, construit en 7 briques. Démo : une PME du BTP, avec des **données 100 % fictives**. **Gratuit, sans clé API, fonctionne sans Internet.**
 
-🔗 **Démo en ligne :** *bientôt disponible* <!-- remplacer par https://<votre-url>.streamlit.app/?demo=1 -->
+🔗 **Démo en ligne :** [https://pme-copilot-qgmajf2ewyjqce2fofnryb.streamlit.app/?demo=1](https://pme-copilot-qgmajf2ewyjqce2fofnryb.streamlit.app/?demo=1) (aucune installation ; le premier chargement peut prendre 30 s si l'appli dormait)
 · 📖 **Présenter le projet :** [`docs/EXPLICATIONS.md`](docs/EXPLICATIONS.md)
 
 ![Lundi 8 h : le mode histoire](docs/capture_histoire.png)
