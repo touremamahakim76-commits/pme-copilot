@@ -30,6 +30,7 @@ Une identité inspirée du BTP : béton, jaune signalisation, bandeau rubalise, 
 
 | | |
 |---|---|
+| **Guide d'utilisation** | À la première visite, une fenêtre explique l'appli en 4 étapes (à quoi elle sert, choisir ses données, les onglets, trois choses à essayer). Bouton **« Guide »** pour la rouvrir. |
 | **00 · Lundi 8 h** | Un **mode histoire** en 5 écrans : le lundi matin du dirigeant, du fichier sale aux relances prêtes. Idéal pour une démo. |
 | **Chiffres animés** | Les montants défilent comme un compteur, les jauges se remplissent, la courbe de trésorerie se dessine. |
 | **06 · Et si… ?** | Un **simulateur** : « Et si Bâtir Lyon Est payait cette semaine ? », « Et si on relançait 2 semaines plus tôt ? ». La trésorerie se recalcule en direct. |
@@ -77,7 +78,7 @@ python -m venv .venv
 pip install -r requirements-dev.txt
 
 streamlit run app.py                 # appli : http://localhost:8501  (démo directe : /?demo=1)
-pytest                               # 176 tests
+pytest                               # 179 tests
 ```
 
 **IA locale (optionnelle) :** installez [Ollama](https://ollama.com), puis lancez `ollama pull qwen2.5:3b`. Sans Ollama, l'assistant fonctionne en **version légère** (réponses sans IA, chiffres identiques).
@@ -138,7 +139,7 @@ Détails, garanties (pas de fuite de données, découpage dans le temps) et limi
 - **Une IA générative a besoin de garde-fous.** Le modèle a inventé un montant pendant les tests, et le garde-fou l'a bloqué. Moins on lui donne de chiffres, moins il se trompe.
 - **Une interface a une identité.** Le look « Streamlit par défaut » fait générique : une identité métier (chantier), des chiffres animés et un simulateur rendent la démo mémorable.
 - **Prévoir le mode dégradé.** Sans modèle d'IA en ligne, l'appli passe en version légère au lieu de planter.
-- **Les tests rendent courageux.** 176 tests permettent de modifier le code sans peur de casser une brique.
+- **Les tests rendent courageux.** 179 tests permettent de modifier le code sans peur de casser une brique.
 
 ## Structure du projet
 
@@ -162,7 +163,7 @@ pme-copilot/
 │   ├── simulation.py           # simulateur « Et si… ? »
 │   └── geo.py                  # carte des clients (positions fictives)
 ├── scripts/                    # génération des données, évaluations, relances, rapport, QR code
-├── tests/                      # 176 tests pytest
+├── tests/                      # 179 tests pytest
 ├── data/                       # données fictives, 30 cas et 30 questions de référence
 ├── powerbi/                    # rapport .pbix, thème, mesures DAX
 ├── docs/                       # explications, fiche du modèle, glossaire, déploiement, captures

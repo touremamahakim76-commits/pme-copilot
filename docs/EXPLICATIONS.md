@@ -188,7 +188,7 @@ Ce document sert à **présenter le projet à l'oral** : entretien, soutenance o
 ## Ce que l'appli fait aussi
 
 - **Sur téléphone** (écran de 390 px) : cartes de chiffres deux par ligne, graphiques sans barre d'outils, tableaux qui défilent, boutons larges. Un QR code (`docs/qr_demo.png`) ouvre la démo.
-- **176 tests automatiques** vérifient le nettoyage, les indicateurs, le machine learning, l'assistant, l'API, les automatisations, le simulateur, la carte et le calcul du gain.
+- **179 tests automatiques** vérifient le nettoyage, les indicateurs, le machine learning, l'assistant, l'API, les automatisations, le simulateur, la carte, le guide d'utilisation et le calcul du gain.
 
 ---
 

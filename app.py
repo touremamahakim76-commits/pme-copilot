@@ -15,6 +15,7 @@ import streamlit.components.v1 as components
 
 from interface import composants as ui
 from interface.confidentialite import empreinte, memo_session, oublier
+from interface.guide import afficher_guide_si_besoin, ouvrir_guide
 from src.assistant import preparer_contexte, repondre, repondre_avec_ia
 from src.automatisation import emails_relance
 from src.cleaning import clean_invoices, load_invoices, normaliser_numero
@@ -173,6 +174,7 @@ def ia_disponible() -> bool:
 
 if st.query_params.get("demo") == "1":           # lien direct : http://localhost:8501/?demo=1
     st.session_state["demo"] = True
+afficher_guide_si_besoin()                        # guide d'utilisation : s'ouvre seul à la 1re visite
 
 charge = st.session_state.get("demo") or st.session_state.get("fichier_present")
 zone_entete = st.empty()                          # l'en-tête est rempli plus bas, une fois les données lues
@@ -181,7 +183,11 @@ if not charge:
                          unsafe_allow_html=True)
     html('<div class="phrase">Votre fichier de factures, <em>nettoyé, compris et anticipé</em>.</div>')
 
-zone_import = st.container() if not charge else st.expander("Importer votre propre fichier")
+if charge:
+    col_import, zone_bouton_guide = st.columns([5, 1])
+    zone_import = col_import.expander("Importer votre propre fichier")
+else:
+    zone_import = st.container()
 with zone_import:
     col_depot, col_demo = st.columns([3, 1], vertical_alignment="center")
     with col_depot:
@@ -192,6 +198,10 @@ with zone_import:
         if st.button("Charger la démo BTP", type="primary", width="stretch"):
             st.session_state["demo"] = True
             st.rerun()
+        if not charge:
+            zone_bouton_guide = st.container()
+zone_bouton_guide.button("Guide", icon=":material/help:", key="ouvrir_guide", width="stretch",
+                         help="Comment utiliser l'appli, en 4 étapes", on_click=ouvrir_guide)
 
 est_demo = fichier is None
 if fichier is not None:

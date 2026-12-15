@@ -102,6 +102,10 @@ h1, h2, h3, h4 { font-family: __TITRE__ !important; color: __ENCRE__ !important;
 .etapes { display: flex; gap: 6px; margin: 4px 0 14px; }
 .etapes span { flex: 1; height: 6px; background: __BORDURE__; }
 .etapes span.fait { background: __ENCRE__; } .etapes span.ici { background: __JAUNE__; }
+.guide-num { font-family: __TITRE__; font-weight: 600; letter-spacing: .12em; text-transform: uppercase;
+  font-size: .85rem; color: __BETON_FONCE__; }
+.guide-titre { font-family: __TITRE__; font-weight: 700; font-size: 1.9rem; line-height: 1.1; color: __ENCRE__;
+  margin: 2px 0 6px; }
 .heure { font-family: __TITRE__; font-weight: 700; font-size: 1.1rem; letter-spacing: .14em; color: __OCRE__; }
 .grand { font-family: __TITRE__; font-weight: 700; font-size: 4.2rem; color: __ENCRE__; line-height: 1; margin: 8px 0; }
 
@@ -145,7 +149,7 @@ h1, h2, h3, h4 { font-family: __TITRE__ !important; color: __ENCRE__ !important;
 
 for cle, valeur in {"__TEXTE__": POLICE_TEXTE, "__TITRE__": POLICE_TITRE, "__BETON__": BETON, "__ENCRE__": ENCRE,
                     "__JAUNE__": JAUNE, "__OCRE__": OCRE, "__BORDURE__": BORDURE, "__ROUGE__": ROUGE,
-                    "__VERT__": VERT}.items():
+                    "__VERT__": VERT, "__BETON_FONCE__": BETON_FONCE}.items():
     CSS = CSS.replace(cle, valeur)
 
 

@@ -83,3 +83,35 @@ def test_demo_a_date_fixe_memes_chiffres_que_power_bi(app_sans_ia):
     t = textes(app_sans_ia)
     assert "Situation et retards au 31/10/2026" in t
     assert 'aria-label="115"' in t and 'aria-label="679 815 €"' in t
+
+
+# ---------- Guide d'utilisation (fenêtre de la première visite) ----------
+
+def textes_markdown(at) -> str:
+    return " ".join(m.value for m in at.markdown)
+
+
+def test_guide_s_ouvre_a_la_premiere_visite_puis_plus():
+    with patch("src.llm.ollama_disponible", return_value=False):
+        at = AppTest.from_file(str(APP), default_timeout=120).run()        # accueil, sans démo
+        assert not at.exception
+        assert "Bienvenue sur PME Copilot" in textes_markdown(at) and at.session_state["guide_vu"]
+        next(b for b in at.button if b.key == "guide_passer").click().run()   # « Passer le guide »
+        assert "Bienvenue sur PME Copilot" not in textes_markdown(at)       # ne se rouvre pas tout seul
+
+
+def test_guide_etape_par_etape_jusqu_a_la_demo():
+    with patch("src.llm.ollama_disponible", return_value=False):
+        at = AppTest.from_file(str(APP), default_timeout=120).run()
+        for titre in ["Choisir ses données", "Les onglets, dans l'ordre", "Trois choses à essayer"]:
+            next(b for b in at.button if b.key == "guide_suivant").click().run()
+            assert titre in textes_markdown(at) and not at.exception
+        next(b for b in at.button if b.key == "guide_fin").click().run()     # « Ouvrir la démo »
+        assert at.session_state["demo"] and len(at.tabs) == 10 and not at.exception
+
+
+def test_bouton_guide_le_rouvre(app_sans_ia):
+    with patch("src.llm.ollama_disponible", return_value=False):
+        next(b for b in app_sans_ia.button if b.key == "ouvrir_guide").click().run()
+    assert "Bienvenue sur PME Copilot" in textes_markdown(app_sans_ia)
+    assert app_sans_ia.session_state["guide_etape"] == 0 and not app_sans_ia.exception
